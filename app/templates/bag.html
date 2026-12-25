@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% from "_macros.html" import jersey %}
+{% block title %}Your bag{% endblock %}
+{% block content %}
+<section class="wrap">
+  <h1>YOUR BAG.</h1>
+  {% if dropped %}<p class="note">Something in your bag is no longer available, so we removed it.</p>{% endif %}
+  {% if not lines %}<p>Your bag is waiting.</p><a class="btn" href="/shop">Explore jerseys</a>
+  {% else %}<div class="split">
+    <ul class="bag">{% for l in lines %}<li>
+      <span class="shot mini">{% if l.product.image_list %}<img src="/uploads/{{ l.product.image_list[0] }}" alt="">{% else %}{{ jersey("") }}{% endif %}</span>
+      <div><strong>{{ l.product.name }}</strong><br><span class="muted">Size {{ l.size }}{% if l.name %} · Name {{ l.name }}{% endif %}{% if l.number %} · No. {{ l.number }}{% endif %}</span><br>
+        <span class="muted">{{ (l.price + l.fee)|naira }} each{% if l.batch %} · Group buy{% endif %}</span>
+        <div class="row"><form method="post" action="/bag/update" class="qty"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="index" value="{{ loop.index0 }}">
+          <label>Qty <input type="number" name="qty" value="{{ l.qty }}" min="1" max="10"></label><button class="link">Update</button></form>
+          <form method="post" action="/bag/update"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="index" value="{{ loop.index0 }}"><input type="hidden" name="qty" value="0"><button class="link">Remove</button></form></div></div>
+      <span class="price">{{ l.total|naira }}</span></li>{% endfor %}</ul>
+    <aside class="panel"><h2>Summary</h2><ul class="lines">
+      <li><span>Subtotal</span><span>{{ sums.subtotal|naira }}</span></li>
+      <li><span>Customisation</span><span>{{ sums.custom|naira }}</span></li>
+      {% if settings.delivery_fee %}<li><span>Campus delivery</span><span>{{ settings.delivery_fee|naira }} at checkout</span></li>{% endif %}
+      <li class="total"><span>Total</span><span>{{ (sums.subtotal + sums.custom)|naira }}</span></li></ul>
+      <a class="btn block" href="/checkout">Proceed to checkout</a></aside>
+  </div>{% endif %}
+</section>
+{% endblock %}

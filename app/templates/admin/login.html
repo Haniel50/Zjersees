@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Sign in · Zjerzees Admin</title><link rel="stylesheet" href="/static/style.css"></head>
+<body class="login"><form method="post" class="panel">
+  <img src="/static/img/crest.png" alt="Zee's Stores crest" width="80" height="95"><h1>ZJERZEES</h1><p class="muted">Admin Portal</p>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Username<input name="username" autocomplete="username" required></label>
+  <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+  {% if error %}<p class="bad" role="alert">⚠ {{ error }}</p>{% endif %}
+  <button class="btn block">Sign in</button></form></body></html>

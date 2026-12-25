@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Terms and privacy{% endblock %}
+{% block content %}<section class="wrap narrow">
+<h1>TERMS AND PRIVACY.</h1>
+{% if settings.policy %}<h2>Delivery, returns and refunds</h2><p class="pre">{{ settings.policy }}</p>{% endif %}
+<h2>Your information</h2>
+<p>When you order we keep your name, phone number, email if you give it, delivery location, and what you bought. We use these to make, deliver and support your order.</p>
+<p>Online payments happen on Korapay's page. This site never sees or stores your card details.</p>
+<p>If you post a review, your chosen name, words and photo are shown publicly once approved.</p>
+<p>A cookie keeps your bag and keeps forms secure. There is no advertising tracking. The page fonts load from Google Fonts.</p>
+<p>To see, correct or remove your information, contact us{% if settings.contact %} on <a href="tel:{{ settings.contact }}">{{ settings.contact }}</a>{% endif %}.</p>
+</section>{% endblock %}

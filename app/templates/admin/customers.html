@@ -1,0 +1,5 @@
+{% extends "admin/base.html" %}{% block title %}Customers{% endblock %}
+{% block content %}<h1>Customers</h1><form class="row"><input name="q" value="{{ q }}" placeholder="Name, phone or email" aria-label="Search customers"><button class="btn ghost">Search</button></form>
+<div class="panel">{% if customers %}<table class="stack"><thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Orders</th><th>Total paid</th><th>Last order</th></tr></thead><tbody>
+{% for c in customers %}<tr><td data-l="Name">{{ c.name }}</td><td data-l="Phone"><a href="tel:{{ c.phone }}">{{ c.phone }}</a></td><td data-l="Email">{{ c.email or '—' }}</td><td data-l="Orders">{{ c.orders }}</td><td data-l="Total paid">{{ c.spent|naira }}</td><td data-l="Last order">{{ c.last|lagos }}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p class="muted">No customers found.</p>{% endif %}</div>{% endblock %}

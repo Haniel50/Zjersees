@@ -1,0 +1,5 @@
+{% extends "admin/base.html" %}{% block title %}Group buys{% endblock %}
+{% block content %}<h1>Group buys</h1><a class="btn" href="/admin/batches/new">+ Create batch</a>
+<div class="panel">{% if batches %}<table class="stack"><thead><tr><th>Batch</th><th>Closes</th><th>Jerseys</th><th>Status</th><th></th></tr></thead><tbody>
+{% for b in batches %}<tr><td data-l="Batch">{{ b.name }}</td><td data-l="Closes">{{ b.closes_at|lagos }}</td><td data-l="Jerseys">{{ b.items|length }}</td><td data-l="Status"><span class="pill">{{ b.state|title }}</span></td><td><a href="/admin/batches/{{ b.id }}">Manage →</a></td></tr>{% endfor %}</tbody></table>
+{% else %}<p class="muted">No batches yet.</p>{% endif %}</div>{% endblock %}

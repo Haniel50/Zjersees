@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: zjerzees
+    runtime: python
+    region: frankfurt
+    plan: 0.5c-512mb   # paid ("Starter"). Free services can't keep orders or photos.
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    disk:
+      name: zjerzees-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DATA_DIR
+        value: /var/data
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: KORAPAY_SECRET_KEY
+        sync: false

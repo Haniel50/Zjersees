@@ -1,0 +1,6 @@
+{% extends "admin/base.html" %}{% block title %}Reviews{% endblock %}
+{% block content %}<h1>Reviews</h1>{% for r in reviews %}<div class="panel narrow"><p class="stars">{{ '★' * r.rating }}{{ '☆' * (5 - r.rating) }} <span class="pill">{{ r.status|title }}</span></p>
+<p>{{ r.text }}</p><p class="muted">{{ r.display_name }} · {{ r.created_at|lagos }} · <a href="/admin/orders/{{ r.order_id }}">order</a></p>
+{% if r.image %}<img class="thumb" src="/uploads/{{ r.image }}" alt="Review photo">{% endif %}
+<div class="row">{% for value, label in [('approved','Approve'),('rejected','Reject')] %}<form method="post" action="/admin/reviews/{{ r.id }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="status" value="{{ value }}"><button class="btn ghost">{{ label }}</button></form>{% endfor %}</div></div>
+{% else %}<p class="muted">No reviews yet.</p>{% endfor %}{% endblock %}

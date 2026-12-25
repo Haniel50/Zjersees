@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% from "_macros.html" import tiles %}{% block title %}Collections{% endblock %}
+{% block content %}<section class="wrap"><h1>THE COLLECTION.</h1>
+{{ tiles() }}
+<h2 id="leagues">League collections</h2>
+{% if leagues %}<div class="tiles">{% for l in leagues %}<a class="tile" href="/shop?league={{ l|urlencode }}"><span><strong>{{ l }}</strong></span><b aria-hidden="true">→</b></a>{% endfor %}</div>
+{% else %}<p class="muted">Leagues appear here once jerseys are added.</p>{% endif %}</section>{% endblock %}

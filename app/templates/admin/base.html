@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>{% block title %}Overview{% endblock %} · Zjerzees Admin</title><link rel="icon" href="/static/img/crest.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="/static/style.css"></head>
+<body class="admin">
+<aside class="side">
+  <a class="brand" href="/admin"><img src="/static/img/crest.png" alt="" width="32" height="38"><span>ZJERZEES<small>Admin Portal</small></span></a>
+  <button class="burger" aria-label="Menu" aria-controls="menu" aria-expanded="false">☰</button>
+  <nav id="menu" aria-label="Admin">
+    {% for href, label in [('/admin','Overview'),('/admin/products','Products'),('/admin/orders','Orders'),('/admin/batches','Group Buys'),('/admin/customers','Customers'),('/admin/reviews','Reviews'),('/admin/settings','Settings')] %}
+    <a href="{{ href }}" {% if request.url.path == href or (href != '/admin' and request.url.path.startswith(href)) %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link">Log out</button></form>
+  </nav>
+</aside>
+<main>{% if flash %}<p class="note success" role="status">{{ flash }}</p>{% endif %}{% block content %}{% endblock %}</main>
+<script src="/static/app.js" defer></script>
+</body></html>

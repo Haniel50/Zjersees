@@ -1,0 +1,16 @@
+{% extends "admin/base.html" %}{% block title %}{{ b.name if b else 'New batch' }}{% endblock %}
+{% block content %}<a href="/admin/batches">← Group buys</a><h1>{{ b.name if b else 'New batch' }}</h1>
+{% if b %}<div class="panel"><p>Status: <span class="pill">{{ b.state|title }}</span></p><div class="row">
+  <form method="post" action="/admin/batches/{{ b.id }}/status"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="status" value="{{ 'closed' if b.status == 'open' else 'open' }}"><button class="btn">{{ 'Close batch' if b.status == 'open' else 'Open batch' }}</button></form>
+  <form method="post" action="/admin/batches/{{ b.id }}/stage" class="row" data-confirm="Move every paid order in this batch to the chosen stage?"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <select name="status" aria-label="Stage for paid orders">{% for k, v in STAGES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select><button class="btn ghost">Update paid orders</button></form></div></div>{% endif %}
+<form method="post" enctype="multipart/form-data" class="panel narrow"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Batch name<input name="name" value="{{ b.name if b else '' }}" required></label>
+  <label>Opens (Nigerian time)<input type="datetime-local" name="opens_at" value="{{ b.opens_at|local_input if b else '' }}" required></label>
+  <label>Closes (Nigerian time)<input type="datetime-local" name="closes_at" value="{{ b.closes_at|local_input if b else '' }}" required></label>
+  <label>Estimated delivery<input name="delivery_estimate" value="{{ b.delivery_estimate if b else '' }}" placeholder="e.g. mid-February"></label>
+  <label>Batch image (optional)<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+  <fieldset><legend>Jerseys and batch prices</legend>{% for p in products %}<div class="pair"><label class="check"><input type="checkbox" name="products" value="{{ p.id }}" {% if p.id in prices %}checked{% endif %}> {{ p.name }} <span class="muted">({{ p.price|naira }})</span></label>
+    <input name="price_{{ p.id }}" inputmode="numeric" value="{{ prices.get(p.id, '') }}" placeholder="Price" aria-label="Batch price for {{ p.name }}"></div>{% else %}<p>Add products first.</p>{% endfor %}</fieldset>
+  <button class="btn block">Save batch</button></form>
+{% if b %}<div class="panel"><h2>Orders in this batch</h2>{% include "admin/_table.html" %}</div>{% endif %}{% endblock %}

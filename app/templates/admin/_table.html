@@ -1,0 +1,6 @@
+{% if orders %}<table class="stack"><thead><tr><th>Reference</th><th>Customer</th><th>Date</th><th>Total</th><th>Payment</th><th>Status</th><th></th></tr></thead><tbody>
+{% for o in orders %}<tr><td data-l="Reference">{{ o.reference }}</td><td data-l="Customer">{{ o.name }}</td><td data-l="Date">{{ o.created_at|lagos }}</td><td data-l="Total">{{ o.total|naira }}</td>
+<td data-l="Payment"><span class="pill {{ 'paid' if o.payment_status == 'paid' else 'wait' }}">{{ o.payment_status|title }}</span></td>
+<td data-l="Status"><span class="pill">{{ 'Cancelled' if o.cancelled else STAGES[o.status] }}</span></td>
+<td><a href="/admin/orders/{{ o.id }}">View →</a></td></tr>{% endfor %}</tbody></table>
+{% else %}<p class="muted">No orders yet.</p>{% endif %}

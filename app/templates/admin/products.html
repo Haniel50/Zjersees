@@ -1,0 +1,12 @@
+{% extends "admin/base.html" %}{% block title %}Products{% endblock %}
+{% block content %}
+<h1>Products</h1><a class="btn" href="/admin/products/new">+ Add product</a>
+<div class="panel">{% if products %}<table class="stack"><thead><tr><th>Image</th><th>Name</th><th>Team</th><th>Category</th><th>Price</th><th>Availability</th><th>Actions</th></tr></thead><tbody>
+{% for p in products %}<tr><td>{% if p.image_list %}<img class="thumb" src="/uploads/{{ p.image_list[0] }}" alt="">{% else %}<span class="muted">No photo</span>{% endif %}</td>
+<td data-l="Name">{{ p.name }}</td><td data-l="Team">{{ p.team }}</td><td data-l="Category">{{ CATEGORIES[p.category] }}</td><td data-l="Price">{{ p.price|naira }}</td>
+<td data-l="Availability">{{ 'In stock' if p.available else 'Sold out' }}{{ '' if p.active else ' · Hidden' }}</td>
+<td><div class="row"><a href="/admin/products/{{ p.id }}">Edit</a>
+<form method="post" action="/admin/products/{{ p.id }}/toggle"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link">{{ 'Hide' if p.active else 'Show' }}</button></form>
+<form method="post" action="/admin/products/{{ p.id }}/delete" data-confirm="Delete {{ p.name }}? This can't be undone."><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link bad">Delete</button></form></div></td></tr>{% endfor %}</tbody></table>
+{% else %}<p class="muted">No products yet.</p>{% endif %}</div>
+{% endblock %}

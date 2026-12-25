@@ -1,0 +1,21 @@
+{% extends "admin/base.html" %}{% from "_macros.html" import items_table %}{% block title %}{{ o.reference }}{% endblock %}
+{% block content %}
+<a href="/admin/orders">← Orders</a><h1>{{ o.reference }}</h1><p class="muted">{{ o.created_at|lagos }}</p>
+<div class="split">
+  <div>
+    <div class="panel"><h2>Customer</h2><p>{{ o.name }}<br><a href="tel:{{ o.phone }}">{{ o.phone }}</a>{% if o.email %}<br>{{ o.email }}{% endif %}</p>
+      <h2>Delivery</h2><p>{{ 'Campus delivery' if o.delivery_method == 'delivery' else 'Collection' }} · {{ o.location }}{% if o.instructions %}<br><span class="muted">{{ o.instructions }}</span>{% endif %}</p></div>
+    <div class="panel"><h2>Items</h2>{{ items_table(o) }}
+      <h2>Payment</h2><p>{{ {'online':'Korapay','transfer':'Bank transfer','cash':'Cash'}[o.payment_method] }} · {{ o.payment_status|title }}</p>
+      {% for p in o.payments %}<p class="muted">{{ p.reference }}: {{ p.status }}</p>{% endfor %}
+      {% if o.payments and o.payment_status != 'paid' %}<form method="post" action="/admin/orders/{{ o.id }}/check"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost">Check with Korapay</button></form>{% endif %}</div>
+  </div>
+  <form method="post" class="panel"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="was_status" value="{{ o.status }}"><input type="hidden" name="was_payment" value="{{ o.payment_status }}">
+    <label>Order status<select name="status">{% for k, v in STAGES.items() %}<option value="{{ k }}" {% if o.status == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Payment status<select name="payment_status"><option value="pending">Pending</option><option value="paid" {% if o.payment_status == 'paid' %}selected{% endif %}>Paid</option></select></label>
+    <label>Update shown to the customer<textarea name="public_update" maxlength="300">{{ o.public_update }}</textarea></label>
+    <label>Internal notes (private)<textarea name="internal_notes" maxlength="2000">{{ o.internal_notes }}</textarea></label>
+    <label class="check"><input type="checkbox" name="cancelled" {% if o.cancelled %}checked{% endif %}> Cancel this order</label>
+    <button class="btn block">Save changes</button></form>
+</div>
+{% endblock %}

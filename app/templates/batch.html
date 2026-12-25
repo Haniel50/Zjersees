@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% from "_macros.html" import jersey %}{% block title %}{{ b.name }}{% endblock %}
+{% block content %}<section class="wrap"><h1>{{ b.name }}</h1>
+<p class="muted">Closes {{ b.closes_at|lagos }} (Nigerian time){% if b.delivery_estimate %} · Est. delivery: {{ b.delivery_estimate }}{% endif %}</p>
+{% if b.state == 'open' %}<p class="count" data-deadline="{{ b.closes_at|iso }}"></p>
+{% elif b.state == 'upcoming' %}<p class="note">Opens {{ b.opens_at|lagos }}.</p>{% else %}<p class="note">This batch has closed.</p>{% endif %}
+<div class="grid">{% for i in items %}{% set p = i.product %}
+<{{ 'a' if b.state == 'open' and p.available else 'div' }} class="card" href="/product/{{ p.id }}?batch={{ b.id }}">
+  <span class="shot">{% if p.image_list %}<img src="/uploads/{{ p.image_list[0] }}" alt="{{ p.name }}">{% else %}{{ jersey() }}{% endif %}</span>
+  <span class="info"><strong>{{ p.name }}</strong><span class="muted">Sizes {{ p.size_list|join(', ') }}</span><span class="muted">{{ 'Name and number available' if p.customisable else 'No customisation' }}{{ '' if p.available else ' · Sold out' }}</span><span class="price">{{ i.price|naira }}</span></span>
+</{{ 'a' if b.state == 'open' and p.available else 'div' }}>{% endfor %}</div></section>{% endblock %}

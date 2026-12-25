@@ -1,0 +1,7 @@
+{% extends "admin/base.html" %}{% block title %}Orders{% endblock %}
+{% block content %}
+<h1>Orders</h1>
+<form class="row"><input name="q" value="{{ q }}" placeholder="Reference, name or phone" aria-label="Search orders">
+<select name="status" aria-label="Status"><option value="">All statuses</option>{% for k, v in STAGES.items() %}<option value="{{ k }}" {% if status == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select><button class="btn ghost">Filter</button></form>
+<div class="panel">{% include "admin/_table.html" %}</div>
+{% endblock %}

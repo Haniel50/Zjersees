@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% from "_macros.html" import jersey %}
+{% block title %}{{ p.name }}{% endblock %}
+{% block content %}
+<section class="wrap split">
+  <div>
+    <div class="shot big">{% if p.image_list %}<img id="main-photo" src="/uploads/{{ p.image_list[0] }}" alt="{{ p.name }}">{% else %}{{ jersey() }}{% endif %}</div>
+    {% if p.image_list|length > 1 %}<div class="thumbs">{% for i in p.image_list %}<button type="button" data-photo="/uploads/{{ i }}" aria-label="Photo {{ loop.index }}"><img src="/uploads/{{ i }}" alt=""></button>{% endfor %}</div>{% endif %}
+  </div>
+  <form method="post" action="/bag/add" id="add">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="product_id" value="{{ p.id }}">{% if batch %}<input type="hidden" name="batch_id" value="{{ batch.id }}">
+    <p class="note">Group buy: {{ batch.name }}. Closes {{ batch.closes_at|lagos }}.</p>{% endif %}
+    <p class="muted">{{ p.team }} · {{ p.season }}</p><h1>{{ p.name }}</h1>
+    <p class="price big-price">{{ price|naira }}</p>
+    <p>{% if p.available %}<span class="ok">● Available</span>{% else %}<span class="bad">● Sold out</span>{% endif %}</p>
+    {% if p.description %}<p>{{ p.description }}</p>{% endif %}
+    <fieldset><legend>Size</legend><div class="sizes">{% for s in p.size_list %}<label><input type="radio" name="size" value="{{ s }}" required><span>{{ s }}</span></label>{% endfor %}</div>
+      <button type="button" class="link" data-open="guide">Size guide</button></fieldset>
+    {% if p.customisable %}<fieldset><legend>Customise (optional){% if settings.custom_fee %} · +{{ settings.custom_fee|naira }}{% endif %}</legend>
+      <div class="pair"><label>Name<input name="custom_name" maxlength="14" autocomplete="off"></label><label>Number<input name="custom_number" inputmode="numeric" pattern="\d{1,2}" maxlength="2"></label></div>
+      <svg class="preview" viewBox="0 0 200 200" role="img" aria-label="Preview of your name and number"><path d="M68 20 30 36 12 82l30 12 10-20v112h96V74l10 20 30-12-18-46-38-16c-6 12-58 12-64 0z"/><text id="pv-name" x="100" y="78">YOUR NAME</text><text id="pv-num" x="100" y="145">10</text></svg>
+      <small class="muted">Preview is a guide. Lettering and colours follow the jersey.</small></fieldset>{% endif %}
+    <button class="btn block" {% if not p.available %}disabled{% endif %}>{{ 'Add to bag' if p.available else 'Sold out' }}</button>
+    <p id="added" role="status"></p>
+  </form>
+</section>
+<dialog id="guide">
+  <h2>Size guide</h2>
+  {% set chart = settings.size_chart %}
+  {% if chart and chart.values()|map(attribute='chest')|select|list %}<table><tr><th>Size</th><th>Chest</th><th>Length</th></tr>
+    {% for size, m in chart.items() %}<tr><th>{{ size }}</th><td>{{ m.chest }}</td><td>{{ m.length }}</td></tr>{% endfor %}</table>
+  {% else %}<p>Measurements are coming soon. Ask us before ordering if you're unsure.</p>{% endif %}
+  <form method="dialog"><button class="btn ghost">Close</button></form>
+</dialog>
+{% endblock %}

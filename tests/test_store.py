@@ -1,0 +1,334 @@
+import asyncio
+import hashlib
+import hmac
+import io
+import json
+import os
+import re
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+os.environ.update(DATA_DIR=tempfile.mkdtemp(), ADMIN_PASSWORD="pw-for-tests", KORAPAY_SECRET_KEY="sk_test_x",
+                  SEED_DEMO="1", DELIVERY_FEE="500", CUSTOM_FEE="2000", BANK_ACCOUNT_NUMBER="0000000000")
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app import korapay
+from app.config import settings
+from app.db import Order, Session, backup, check_database, engine, select
+from app.restore import restore
+from app.main import app
+
+charges = {}
+
+
+def fake_call(method, path, **kw):
+    if method == "POST":
+        charges[kw["json"]["reference"]] = {"status": "processing", "amount": f"{kw['json']['amount']}.00", "currency": "NGN"}
+        return {"checkout_url": "https://checkout.korapay.com/x/pay"}
+    return charges[path.rsplit("/", 1)[1]]
+
+
+korapay._call = fake_call
+
+
+def token(c, path="/"):
+    c.get(path)
+    return re.search(r'name="csrf" value="([^"]+)"', c.get("/product/1").text).group(1)
+
+
+def buy(c, method="online", **extra):
+    csrf = token(c)
+    c.post("/bag/add", data={"csrf": csrf, "product_id": 1, "size": "M", "custom_name": "ade", "custom_number": "9"})
+    form = {"csrf": csrf, "name": "Test Buyer", "phone": "+234 801 234 5678", "email": "t@example.com",
+            "delivery_method": "delivery", "location": "Hall A", "payment_method": method, "total": "1", **extra}
+    return c.post("/checkout", data=form, follow_redirects=False), csrf
+
+
+def last_order():
+    with Session() as s:
+        return s.scalars(select(Order).order_by(Order.id.desc())).first()
+
+
+def sign(data):
+    return hmac.new(b"sk_test_x", json.dumps(data, separators=(",", ":")).encode(), hashlib.sha256).hexdigest()
+
+
+def test_pages_load():
+    c = TestClient(app)
+    for path in ["/", "/shop", "/shop?category=club&sort=price_up&low=1&high=999999", "/product/1", "/bag", "/track-order", "/admin/login"]:
+        assert c.get(path).status_code == 200, path
+    assert c.get("/product/999").status_code == 404
+
+
+def test_order_priced_by_server_and_paid_only_after_verification():
+    c = TestClient(app)
+    r, _ = buy(c)
+    assert r.headers["location"].startswith("https://checkout.korapay.com")
+    o = last_order()
+    assert (o.total, o.phone, o.payment_status) == (80000 + 2000 + 500, "08012345678", "pending")
+    ref = o.payments[0].reference
+    data = {"reference": "KPY-1", "payment_reference": ref, "status": "success", "amount": o.total}
+    body = json.dumps({"event": "charge.success", "data": data})
+    assert c.post("/webhooks/korapay", content=body, headers={"x-korapay-signature": "bad"}).status_code == 401
+    good = {"x-korapay-signature": sign(data)}
+    assert c.post("/webhooks/korapay", content=body, headers=good).status_code == 200
+    assert last_order().payment_status == "pending"  # Korapay's API still says processing
+    charges[ref]["status"] = "success"
+    c.post("/webhooks/korapay", content=body, headers=good)
+    assert last_order().payment_status == "paid"
+
+
+def test_underpayment_is_not_accepted():
+    c = TestClient(app)
+    buy(c)
+    o = last_order()
+    charges[o.payments[0].reference].update(status="success", amount="100.00")
+    c.get(f"/order/{o.reference}?t={o.token}")
+    o = last_order()
+    assert o.payment_status == "pending" and "CHECK PAYMENT" in o.internal_notes
+
+
+def test_privacy_and_csrf():
+    c = TestClient(app)
+    buy(c, "cash")
+    o = last_order()
+    other = TestClient(app)
+    assert other.get(f"/order/{o.reference}?t=wrong").status_code == 404
+    csrf = token(other)
+    wrong = other.post("/track-order", data={"csrf": csrf, "reference": o.reference, "phone": "08000000000"})
+    assert "Test Buyer" not in wrong.text and "No order matches" in wrong.text
+    right = other.post("/track-order", data={"csrf": csrf, "reference": o.reference, "phone": "08012345678"})
+    assert "In Production" in right.text
+    assert other.post("/bag/add", data={"product_id": 1, "size": "M"}).status_code == 403
+    assert other.get("/admin/orders", follow_redirects=False).headers["location"] == "/admin/login"
+
+
+def test_admin_manages_products_and_orders():
+    shopper = TestClient(app)
+    buy(shopper, "transfer")
+    o = last_order()
+    c = TestClient(app)
+    csrf = token(c)
+    assert c.post("/admin/login", data={"csrf": csrf, "username": "admin", "password": "no"}).status_code == 401
+    c.post("/admin/login", data={"csrf": csrf, "username": "admin", "password": "pw-for-tests"})
+    csrf = re.search(r'name="csrf" value="([^"]+)"', c.get("/admin").text).group(1)
+    png = io.BytesIO()
+    Image.new("RGB", (400, 500), "#333").save(png, "PNG")
+    data = {"csrf": csrf, "name": "New Kit", "team": "Test FC", "category": "club", "price": "45,000",
+            "sizes": ["S", "M"], "available": "on", "active": "on"}
+    r = c.post("/admin/products/new", data=data, files={"photos": ("a.png", png.getvalue(), "image/png")})
+    assert "New Kit" in r.text and "/uploads/" in r.text
+    bad = c.post("/admin/products/new", data=data, files={"photos": ("a.png", b"<script>", "image/png")})
+    assert bad.status_code == 400
+    for page in ["/admin", "/admin/orders", f"/admin/orders/{o.id}", "/admin/products/1"]:
+        assert c.get(page).status_code == 200, page
+    c.post(f"/admin/orders/{o.id}", data={"csrf": csrf, "status": "on_the_way", "payment_status": "paid", "public_update": "Left today"})
+    o = last_order()
+    assert (o.status, o.payment_status, o.public_update) == ("on_the_way", "paid", "Left today")
+
+
+def admin_client():
+    c = TestClient(app)
+    csrf = token(c)
+    c.post("/admin/login", data={"csrf": csrf, "username": "admin", "password": "pw-for-tests"})
+    return c, re.search(r'name="csrf" value="([^"]+)"', c.get("/admin").text).group(1)
+
+
+def test_group_buy_from_creation_to_close():
+    a, csrf = admin_client()
+    form = {"csrf": csrf, "name": "Batch One", "opens_at": "2020-01-01T00:00", "closes_at": "2099-01-01T00:00",
+            "delivery_estimate": "soon", "products": ["1"], "price_1": "60000"}
+    r = a.post("/admin/batches/new", data=form, follow_redirects=False)
+    url = r.headers["location"]
+    bid = int(url.rsplit("/", 1)[1])
+    c = TestClient(app)
+    assert c.get(f"/group-buys/{bid}").status_code == 404  # draft is private
+    a.post(url + "/status", data={"csrf": csrf, "status": "open"})
+    assert "Batch One" in c.get("/group-buys").text and "60,000" in c.get(f"/group-buys/{bid}").text
+    t = token(c)
+    add = {"csrf": t, "product_id": 1, "size": "M", "batch_id": bid}
+    assert c.post("/bag/add", data=add).status_code == 200
+    mixed = c.post("/bag/add", data={"csrf": t, "product_id": 2, "size": "M"}, headers={"x-fetch": "1"})
+    assert mixed.status_code == 400
+    order = {"csrf": t, "name": "Batch Buyer", "phone": "08011111111", "delivery_method": "collection",
+             "location": "Gate", "payment_method": "cash"}
+    c.post("/checkout", data=order)
+    o = last_order()
+    assert (o.total, o.items[0].batch_id) == (60000, bid)
+    a.post(url + "/stage", data={"csrf": csrf, "status": "in_production"})
+    assert last_order().status == "received"  # unpaid orders don't move
+    a.post(f"/admin/orders/{o.id}", data={"csrf": csrf, "status": "received", "payment_status": "paid"})
+    a.post(url + "/stage", data={"csrf": csrf, "status": "in_production"})
+    assert last_order().status == "in_production"
+    c.post("/bag/add", data=add)
+    a.post(url + "/status", data={"csrf": csrf, "status": "closed"})
+    r = c.post("/checkout", data=order, follow_redirects=False)
+    assert r.headers["location"] == "/bag"  # closed while in the bag
+    assert c.post("/bag/add", data=add, headers={"x-fetch": "1"}).status_code == 400
+
+
+def test_review_needs_delivery_and_approval():
+    c = TestClient(app)
+    _, t = buy(c, "cash")
+    o = last_order()
+    review = {"csrf": t, "t": o.token, "display_name": "Ada", "rating": "5", "text": "Lovely shirt indeed"}
+    assert c.post(f"/order/{o.reference}/review", data=review).status_code == 400
+    a, csrf = admin_client()
+    a.post(f"/admin/orders/{o.id}", data={"csrf": csrf, "status": "delivered", "payment_status": "paid"})
+    c.post(f"/order/{o.reference}/review", data=review)
+    assert "Lovely shirt indeed" not in c.get("/").text
+    a.post("/admin/reviews/1", data={"csrf": csrf, "status": "approved"})
+    assert "Lovely shirt indeed" in c.get("/").text
+
+
+def test_settings_customers_and_new_pages():
+    a, csrf = admin_client()
+    bad = a.post("/admin/settings", data={"csrf": csrf, "instagram": "javascript:alert(1)"})
+    assert bad.status_code == 400
+    a.post("/admin/settings", data={"csrf": csrf, "delivery_fee": "700", "custom_fee": "2000",
+                                    "bank_account_number": "0000000000", "chest_M": "100 cm"})
+    assert "100 cm" in a.get("/product/1").text
+    for page in ["/admin", "/admin/batches", "/admin/batches/new", "/admin/batches/1", "/admin/customers?q=buyer",
+                 "/admin/reviews", "/admin/settings", "/collections", "/group-buys"]:
+        assert a.get(page).status_code == 200, page
+    assert "Buyer" in a.get("/admin/customers").text
+
+
+def test_homepage_photos_upload_and_remove():
+    a, csrf = admin_client()
+    png = io.BytesIO()
+    Image.new("RGB", (800, 500), "#654").save(png, "PNG")
+    a.post("/admin/settings", data={"csrf": csrf}, files={"photo_hero": ("h.png", png.getvalue(), "image/png"),
+                                                           "photo_club": ("c.png", png.getvalue(), "image/png")})
+    assert a.get("/").text.count('class="cover"') == 2
+    a.post("/admin/settings", data={"csrf": csrf, "remove_photo_hero": "on", "remove_photo_club": "on"})
+    assert 'class="cover"' not in a.get("/").text
+
+
+def test_bad_numbers_do_not_crash():
+    c = TestClient(app, raise_server_exceptions=False)
+    t = token(c)
+    for r in [c.get("/product/99999999999999999999"), c.get("/group-buys/99999999999999999999"),
+              c.get("/shop?low=%C2%B2"), c.post("/bag/add", data={"csrf": t, "product_id": "²", "size": "M"}),
+              c.post("/bag/update", data={"csrf": t, "index": "²", "qty": "1"})]:
+        assert r.status_code < 500
+
+
+def test_return_from_korapay_survives_an_added_query():
+    c = TestClient(app)
+    buy(c)
+    o = last_order()
+    r = c.get(f"/pay/return/{o.reference}/{o.token}?reference=abc")
+    assert r.status_code == 200 and o.reference in r.text
+    assert c.get(f"/pay/return/{o.reference}/wrong").status_code == 404
+    assert c.head("/healthz").status_code == 200
+
+
+def test_slow_korapay_does_not_freeze_other_visitors(monkeypatch):
+    def slow(*a, **k):
+        time.sleep(1.5)
+        return {"checkout_url": "https://checkout.korapay.com/x"}
+    monkeypatch.setattr(korapay, "_call", slow)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as h:
+            t = re.search(r'name="csrf" value="([^"]+)"', (await h.get("/product/1")).text).group(1)
+            await h.post("/bag/add", data={"csrf": t, "product_id": 1, "size": "M"})
+            order = asyncio.create_task(h.post("/checkout", data={
+                "csrf": t, "name": "Buyer", "phone": "08012345678", "email": "a@b.co",
+                "delivery_method": "collection", "location": "Gate", "payment_method": "online"}))
+            start = time.time()
+            await asyncio.sleep(0.3)
+            await h.get("/shop")
+            waited = time.time() - start
+            await order
+            return waited
+
+    assert asyncio.run(run()) < 1.2
+
+
+def test_database_is_configured_to_survive_crashes():
+    with engine.connect() as c:
+        got = [c.exec_driver_sql(f"PRAGMA {p}").scalar() for p in ("journal_mode", "synchronous", "foreign_keys")]
+    assert got == ["wal", 2, 1]
+
+
+def test_same_checkout_sent_twice_makes_one_order():
+    c = TestClient(app)
+    csrf = token(c)
+    c.post("/bag/add", data={"csrf": csrf, "product_id": 1, "size": "M"})
+    form = {"csrf": csrf, "name": "Twice Buyer", "phone": "08033333333", "delivery_method": "collection",
+            "location": "Gate", "payment_method": "cash", "checkout_key": "same-key-123"}
+    cookies = dict(c.cookies)
+
+    def send(_):  # both requests carry the same, still-full bag
+        other = TestClient(app, cookies=cookies)
+        return other.post("/checkout", data=form, follow_redirects=False).headers["location"]
+
+    with ThreadPoolExecutor(8) as pool:
+        places = set(pool.map(send, range(8)))
+    with Session() as s:
+        assert len(s.scalars(select(Order).where(Order.phone == "08033333333")).all()) == 1
+    assert len(places) == 1
+
+
+def test_backup_download_and_restore():
+    a, csrf = admin_client()
+    assert TestClient(app).post("/admin/backup", follow_redirects=False).status_code in (303, 403)
+    r = a.post("/admin/backup", data={"csrf": csrf})
+    assert r.content.startswith(b"SQLite format 3")
+    saved = backup("test")
+    c = TestClient(app)
+    buy(c, "cash", phone="08044444444")
+    restore(saved)
+    with Session() as s:
+        assert not s.scalars(select(Order).where(Order.phone == "08044444444")).all()
+    assert c.get("/").status_code == 200
+
+
+def test_damaged_database_is_refused(tmp_path):
+    bad = tmp_path / "bad.db"
+    bad.write_bytes(b"SQLite format 3\x00" + b"\x07" * 5000)
+    with pytest.raises(Exception):
+        check_database(bad)
+
+
+def test_admin_save_does_not_undo_a_payment_that_just_landed():
+    c = TestClient(app)
+    buy(c)
+    o = last_order()
+    a, csrf = admin_client()
+    charges[o.payments[0].reference]["status"] = "success"
+    a.post(f"/admin/orders/{o.id}/check", data={"csrf": csrf})
+    assert last_order().payment_status == "paid"
+    a.post(f"/admin/orders/{o.id}", data={"csrf": csrf, "status": "in_production", "was_status": "received",
+                                          "payment_status": "pending", "was_payment": "pending"})
+    o = last_order()
+    assert (o.status, o.payment_status) == ("in_production", "paid")
+
+
+def test_security_headers_limits_and_pages():
+    c = TestClient(app)
+    r = c.get("/policies")
+    assert r.status_code == 200 and "script-src 'self'" in r.headers["content-security-policy"]
+    assert c.post("/checkout", content=b"x" * (2 * 1024 * 1024)).status_code == 413
+    assert "/admin" in c.get("/robots.txt").text
+
+
+def test_admin_session_expires(monkeypatch):
+    a, _ = admin_client()
+    monkeypatch.setattr(settings, "admin_password", "a-different-password")
+    assert a.get("/admin", follow_redirects=False).headers["location"] == "/admin/login"
+
+
+def test_unexpected_error_shows_safe_page(monkeypatch):
+    def boom(*a, **k):
+        raise ValueError("secret detail")
+    monkeypatch.setattr("app.shop.active_products", boom)
+    r = TestClient(app, raise_server_exceptions=False).get("/shop")
+    assert r.status_code == 500 and "secret detail" not in r.text

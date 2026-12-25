@@ -1,0 +1,424 @@
+import hmac
+import json
+import re
+import time
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse, RedirectResponse
+from sqlalchemy import func
+
+from . import korapay
+from .config import settings
+from .db import (CATEGORIES, SIZES, STAGES, Batch, BatchItem, Order, OrderItem, Product, Review, Session, Write, Setting,
+                 backup, now, select)
+from .images import save_image
+from .security import check_csrf, client_ip, rate_limit
+from .web import render
+
+router = APIRouter(prefix="/admin")
+
+
+ADMIN_HOURS = 12
+
+
+def password_mark() -> str:
+    return hmac.new(settings.secret_key.encode(), settings.admin_password.encode(), "sha256").hexdigest()[:16]
+
+
+def admin(request: Request):
+    mark, since = request.session.get("admin"), request.session.get("since", 0)
+    if not settings.admin_password or mark != password_mark() or time.time() - since > ADMIN_HOURS * 3600:
+        raise HTTPException(303, headers={"Location": "/admin/login"})
+
+
+guard = [Depends(admin)]
+guard_post = [Depends(admin), Depends(check_csrf)]
+
+
+def redirect(url):
+    return RedirectResponse(url, status_code=303)
+
+
+@router.get("/login")
+def login_page(request: Request):
+    return render(request, "admin/login.html", error="")
+
+
+@router.post("/login", dependencies=[Depends(check_csrf)])
+async def login(request: Request):
+    rate_limit(f"login:{client_ip(request)}", 8)
+    form = await request.form()
+    user, password = str(form.get("username", "")), str(form.get("password", ""))
+    ok = (bool(settings.admin_password)
+          & hmac.compare_digest(user.encode(), settings.admin_username.encode())
+          & hmac.compare_digest(password.encode(), settings.admin_password.encode()))
+    if not ok:
+        return render(request, "admin/login.html", 401, error="Wrong username or password.")
+    request.session.clear()
+    request.session.update(admin=password_mark(), since=time.time())
+    return redirect("/admin")
+
+
+@router.post("/logout", dependencies=guard_post)
+def logout(request: Request):
+    request.session.clear()
+    return redirect("/admin/login")
+
+
+@router.get("", dependencies=guard)
+def overview(request: Request):
+    live = Order.cancelled.is_(False)
+    with Session() as s:
+        total = s.scalar(select(func.count(Order.id)).where(live))
+        pending = s.scalar(select(func.count(Order.id)).where(live, Order.status != "delivered"))
+        revenue = s.scalar(select(func.coalesce(func.sum(Order.total), 0)).where(live, Order.payment_status == "paid"))
+        products = s.scalar(select(func.count(Product.id)).where(Product.active))
+        recent = s.scalars(select(Order).order_by(Order.id.desc()).limit(6)).all()
+    with Session() as s:
+        today = (now() + timedelta(hours=1)).date()
+        days = {today - timedelta(days=n): [0, 0] for n in range(29, -1, -1)}
+        for o in s.scalars(select(Order).where(live, Order.created_at >= now() - timedelta(days=31))):
+            day = (o.created_at + timedelta(hours=1)).date()
+            if day in days:
+                days[day][0] += 1
+                days[day][1] += o.total if o.payment_status == "paid" else 0
+        active = sum(b.state == "open" for b in s.scalars(select(Batch)))
+        activity = [(o.created_at, f"Order {o.reference} received") for o in recent]
+        activity += [(r.created_at, f"Review from {r.display_name} ({r.status})")
+                     for r in s.scalars(select(Review).order_by(Review.id.desc()).limit(6))]
+    charts = [(title, [(d.strftime("%d %b"), v[i], round(100 * v[i] / (max(x[i] for x in days.values()) or 1)))
+                       for d, v in days.items()]) for i, title in enumerate(["Orders", "Paid revenue (₦)"])]
+    return render(request, "admin/overview.html", today=today, total=total, pending=pending, revenue=revenue,
+                  products=products, recent=recent, active=active, charts=charts,
+                  activity=sorted(activity, reverse=True)[:6])
+
+
+@router.get("/products", dependencies=guard)
+def products(request: Request):
+    with Session() as s:
+        items = s.scalars(select(Product).order_by(Product.id.desc())).all()
+    return render(request, "admin/products.html", products=items)
+
+
+def product_or_404(s, pid):
+    p = s.get(Product, pid)
+    if not p:
+        raise HTTPException(404, "Product not found.")
+    return p
+
+
+@router.get("/products/new", dependencies=guard)
+def new_product(request: Request):
+    return render(request, "admin/product_form.html", p=None, SIZES=SIZES)
+
+
+@router.get("/products/{pid}", dependencies=guard)
+def edit_product(request: Request, pid: int):
+    with Session() as s:
+        p = product_or_404(s, pid)
+    return render(request, "admin/product_form.html", p=p, SIZES=SIZES)
+
+
+async def save_product(request: Request, pid: int | None):
+    form = await request.form()
+    text = lambda k, n=80: str(form.get(k, "")).strip()[:n]
+    price = text("price").replace(",", "")
+    sizes = [s for s in SIZES if s in form.getlist("sizes")]
+    if not (text("name") and text("team") and price.isdecimal() and int(price) > 0 and sizes):
+        raise HTTPException(400, "Name, team, a price above zero and at least one size are required.")
+    if text("category") not in CATEGORIES:
+        raise HTTPException(400, "Choose a category.")
+    uploads = [u for u in form.getlist("photos") if getattr(u, "filename", "")][:5]
+    new_images = [await save_image(u) for u in uploads]
+    with Write.begin() as s:
+        p = product_or_404(s, pid) if pid else Product()
+        p.name, p.team, p.season = text("name"), text("team"), text("season", 20)
+        p.league, p.badge, p.category = text("league", 40), text("badge", 12), text("category")
+        p.description = text("description", 1500)
+        p.price, p.sizes = int(price), ",".join(sizes)
+        for flag in ("available", "active", "featured", "customisable"):
+            setattr(p, flag, flag in form)
+        if new_images:
+            p.images = ",".join(new_images)
+        s.add(p)
+    request.session["flash"] = "Product saved."
+    return redirect("/admin/products")
+
+
+@router.post("/products/new", dependencies=guard_post)
+async def create_product(request: Request):
+    return await save_product(request, None)
+
+
+@router.post("/products/{pid}", dependencies=guard_post)
+async def update_product(request: Request, pid: int):
+    return await save_product(request, pid)
+
+
+@router.post("/products/{pid}/toggle", dependencies=guard_post)
+def toggle_product(request: Request, pid: int):
+    with Write.begin() as s:
+        p = product_or_404(s, pid)
+        p.active = not p.active
+    return redirect("/admin/products")
+
+
+@router.post("/products/{pid}/delete", dependencies=guard_post)
+def delete_product(request: Request, pid: int):
+    with Write.begin() as s:
+        for item in s.scalars(select(BatchItem).where(BatchItem.product_id == pid)):
+            s.delete(item)
+        s.flush()
+        s.delete(product_or_404(s, pid))
+    request.session["flash"] = "Product deleted."
+    return redirect("/admin/products")
+
+
+@router.get("/orders", dependencies=guard)
+def orders(request: Request, q: str = "", status: str = ""):
+    query = select(Order).order_by(Order.id.desc())
+    if q.strip():
+        like = f"%{q.strip()}%"
+        query = query.where(Order.reference.ilike(like) | Order.name.ilike(like) | Order.phone.ilike(like))
+    if status in STAGES:
+        query = query.where(Order.status == status)
+    with Session() as s:
+        items = s.scalars(query.limit(200)).all()
+    return render(request, "admin/orders.html", orders=items, q=q, status=status)
+
+
+def order_or_404(s, oid):
+    o = s.get(Order, oid)
+    if not o:
+        raise HTTPException(404, "Order not found.")
+    return o
+
+
+@router.get("/orders/{oid}", dependencies=guard)
+def order_detail(request: Request, oid: int):
+    with Session() as s:
+        o = order_or_404(s, oid)
+    return render(request, "admin/order.html", o=o)
+
+
+@router.post("/orders/{oid}", dependencies=guard_post)
+async def update_order(request: Request, oid: int):
+    form = await request.form()
+    with Write.begin() as s:
+        o = order_or_404(s, oid)
+        # only apply what the admin actually changed from what the page showed
+        if form.get("status") in STAGES and form.get("status") != form.get("was_status"):
+            o.status = str(form["status"])
+        if form.get("payment_status") in ("pending", "paid") and form.get("payment_status") != form.get("was_payment"):
+            o.payment_status = str(form["payment_status"])
+        o.cancelled = "cancelled" in form
+        o.public_update = str(form.get("public_update", "")).strip()[:300]
+        o.internal_notes = str(form.get("internal_notes", "")).strip()[:2000]
+    request.session["flash"] = "Order updated."
+    return redirect(f"/admin/orders/{oid}")
+
+
+@router.post("/orders/{oid}/check", dependencies=guard_post)
+def check_payment(request: Request, oid: int):
+    with Session() as s:
+        refs = [p.reference for p in order_or_404(s, oid).payments]
+    failed = False
+    for ref in refs:
+        try:
+            korapay.confirm(ref)
+        except korapay.KorapayError:
+            failed = True
+    with Session() as s:
+        paid = order_or_404(s, oid).payment_status == "paid"
+    request.session["flash"] = ("Korapay confirms this order is paid." if paid else
+                                "Some attempts couldn't be checked. Try again." if failed else
+                                "Korapay doesn't show a completed payment.")
+    return redirect(f"/admin/orders/{oid}")
+
+
+# ---------- group buys ----------
+def batch_or_404(s, bid):
+    b = s.get(Batch, bid)
+    if not b:
+        raise HTTPException(404, "Batch not found.")
+    return b
+
+
+def batch_orders(s, bid):
+    ids = select(OrderItem.order_id).where(OrderItem.batch_id == bid)
+    return s.scalars(select(Order).where(Order.id.in_(ids)).order_by(Order.id.desc())).all()
+
+
+@router.get("/batches", dependencies=guard)
+def batches(request: Request):
+    with Session() as s:
+        items = s.scalars(select(Batch).order_by(Batch.id.desc())).all()
+    return render(request, "admin/batches.html", batches=items)
+
+
+def batch_form(request, b):
+    with Session() as s:
+        items = s.scalars(select(Product).order_by(Product.team)).all()
+        orders = batch_orders(s, b.id) if b else []
+    prices = {i.product_id: i.price for i in b.items} if b else {}
+    return render(request, "admin/batch_form.html", b=b, products=items, prices=prices, orders=orders)
+
+
+@router.get("/batches/new", dependencies=guard)
+def new_batch(request: Request):
+    return batch_form(request, None)
+
+
+@router.get("/batches/{bid}", dependencies=guard)
+def edit_batch(request: Request, bid: int):
+    with Session() as s:
+        b = batch_or_404(s, bid)
+    return batch_form(request, b)
+
+
+async def save_batch(request: Request, bid: int | None):
+    form = await request.form()
+    name = str(form.get("name", "")).strip()[:80]
+    try:  # the form is in Nigerian time; the database is in UTC
+        opens, closes = (datetime.fromisoformat(str(form.get(k, ""))) - timedelta(hours=1)
+                         for k in ("opens_at", "closes_at"))
+    except ValueError:
+        raise HTTPException(400, "Enter the opening and closing date and time.")
+    if not name or closes <= opens:
+        raise HTTPException(400, "Give the batch a name and a closing time after the opening time.")
+    photo = form.get("photo")
+    image = await save_image(photo) if getattr(photo, "filename", "") else ""
+    with Write.begin() as s:
+        b = batch_or_404(s, bid) if bid else Batch()
+        b.name, b.opens_at, b.closes_at = name, opens, closes
+        b.delivery_estimate = str(form.get("delivery_estimate", "")).strip()[:60]
+        b.image = image or b.image or ""
+        chosen = []
+        for p in s.scalars(select(Product)):
+            if str(p.id) in form.getlist("products"):
+                price = str(form.get(f"price_{p.id}", "")).replace(",", "").strip() or str(p.price)
+                if not price.isdecimal() or int(price) <= 0:
+                    raise HTTPException(400, f"Check the batch price for {p.name}.")
+                chosen.append(BatchItem(product_id=p.id, price=int(price)))
+        b.items = chosen
+        s.add(b)
+        s.flush()
+        saved = b.id
+    request.session["flash"] = "Batch saved."
+    return redirect(f"/admin/batches/{saved}")
+
+
+@router.post("/batches/new", dependencies=guard_post)
+async def create_batch(request: Request):
+    return await save_batch(request, None)
+
+
+@router.post("/batches/{bid}", dependencies=guard_post)
+async def update_batch(request: Request, bid: int):
+    return await save_batch(request, bid)
+
+
+@router.post("/batches/{bid}/status", dependencies=guard_post)
+async def batch_status(request: Request, bid: int):
+    status = str((await request.form()).get("status", ""))
+    with Write.begin() as s:
+        b = batch_or_404(s, bid)
+        if status == "open" and (b.closes_at <= now() or not b.items):
+            raise HTTPException(400, "Add jerseys and a future closing time before opening.")
+        if status in ("open", "closed"):
+            b.status = status
+    return redirect(f"/admin/batches/{bid}")
+
+
+@router.post("/batches/{bid}/stage", dependencies=guard_post)
+async def batch_stage(request: Request, bid: int):
+    """Move every paid order in a batch to the same tracking stage."""
+    form = await request.form()
+    stage = str(form.get("status", ""))
+    if stage not in STAGES:
+        raise HTTPException(400, "Choose a stage.")
+    with Write.begin() as s:
+        batch_or_404(s, bid)
+        moved = [o for o in batch_orders(s, bid) if o.payment_status == "paid" and not o.cancelled]
+        for o in moved:
+            o.status = stage
+    request.session["flash"] = f"{len(moved)} paid order(s) moved to {STAGES[stage]}."
+    return redirect(f"/admin/batches/{bid}")
+
+
+# ---------- customers ----------
+@router.get("/customers", dependencies=guard)
+def customers(request: Request, q: str = ""):
+    people = {}
+    with Session() as s:
+        for o in s.scalars(select(Order).where(Order.cancelled.is_(False)).order_by(Order.id)):
+            c = people.setdefault(o.phone, {"phone": o.phone, "email": "", "orders": 0, "spent": 0})
+            c.update(name=o.name, email=o.email or c["email"], last=o.created_at)
+            c["orders"] += 1
+            c["spent"] += o.total if o.payment_status == "paid" else 0
+    needle = q.strip().lower()
+    rows = [c for c in people.values() if needle in f"{c['name']} {c['phone']} {c['email']}".lower()]
+    return render(request, "admin/customers.html", customers=sorted(rows, key=lambda c: c["last"], reverse=True), q=q)
+
+
+# ---------- reviews ----------
+@router.get("/reviews", dependencies=guard)
+def reviews(request: Request):
+    with Session() as s:
+        items = s.scalars(select(Review).order_by(Review.id.desc())).all()
+    return render(request, "admin/reviews.html", reviews=items)
+
+
+@router.post("/reviews/{rid}", dependencies=guard_post)
+async def moderate(request: Request, rid: int):
+    status = str((await request.form()).get("status", ""))
+    with Write.begin() as s:
+        r = s.get(Review, rid)
+        if r and status in ("approved", "rejected"):
+            r.status = status
+    return redirect("/admin/reviews")
+
+
+# ---------- backup ----------
+@router.post("/backup", dependencies=guard_post)
+def download_backup(request: Request):
+    path = backup("download")
+    return FileResponse(path, filename=path.name, media_type="application/octet-stream",
+                        headers={"Cache-Control": "no-store"})
+
+
+# ---------- settings ----------
+@router.get("/settings", dependencies=guard)
+def settings_page(request: Request):
+    return render(request, "admin/settings.html", SIZES=SIZES)
+
+
+@router.post("/settings", dependencies=guard_post)
+async def save_settings(request: Request):
+    form = await request.form()
+    values = {}
+    for key in settings.MONEY:
+        value = str(form.get(key, "")).replace(",", "").strip() or "0"
+        if not re.fullmatch(r"\d{1,7}", value):
+            raise HTTPException(400, "Fees must be whole naira amounts.")
+        values[key] = value
+    for key in settings.TEXT + settings.LINKS:
+        values[key] = str(form.get(key, "")).strip()[:120]
+        if key in settings.LINKS and values[key] and not values[key].startswith("https://"):
+            raise HTTPException(400, "Social links must start with https://")
+    chart = {size: {m: str(form.get(f"{m}_{size}", "")).strip()[:12] for m in ("chest", "length")} for size in SIZES}
+    values["size_chart"] = json.dumps(chart)
+    values["policy"] = str(form.get("policy", "")).strip()[:4000]
+    for key in settings.PHOTOS:
+        photo = form.get(key)
+        if getattr(photo, "filename", ""):
+            values[key] = await save_image(photo)
+        elif f"remove_{key}" in form:
+            values[key] = ""
+    with Write.begin() as s:
+        for key, value in values.items():
+            s.merge(Setting(key=key, value=value))
+    settings.apply(values)
+    request.session["flash"] = "Settings saved."
+    return redirect("/admin/settings")

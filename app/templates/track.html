@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% from "_macros.html" import tracker, items_table %}
+{% block title %}Track your order{% endblock %}
+{% block content %}
+<section class="wrap narrow">
+  <h1>TRACK YOUR ORDER.</h1>
+  <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Order reference<input name="reference" value="{{ ref }}" placeholder="ZJ-XXXXXXX" required></label>
+    <label>Phone number used on the order<input type="tel" name="phone" autocomplete="tel" required></label>
+    <button class="btn">Track</button></form>
+  {% if error %}<p class="note error" role="alert">⚠ {{ error }}</p>{% endif %}
+  {% if o %}<h2>{{ o.reference }}</h2>
+    <p class="muted">Payment {{ 'confirmed' if o.payment_status == 'paid' else 'pending' }} · Updated {{ o.updated_at|lagos }}</p>
+    {{ tracker(o) }}{{ items_table(o) }}
+    {% if o.status == 'delivered' and not o.cancelled %}<a class="btn" href="/order/{{ o.reference }}?t={{ o.token }}#review">Leave a review</a>{% endif %}{% endif %}
+</section>
+{% endblock %}

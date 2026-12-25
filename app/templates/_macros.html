@@ -1,0 +1,50 @@
+{% macro jersey(label="Photo coming soon") %}
+<svg class="ph" viewBox="0 0 200 220" role="img" aria-label="{{ label }}"><path d="M68 28 30 44 12 90l30 12 10-20v112h96V82l10 20 30-12-18-46-38-16c-6 20-58 20-64 0z"/><text x="100" y="214">{{ label }}</text></svg>
+{% endmacro %}
+
+{% macro card(p) %}
+<a class="card" href="/product/{{ p.id }}">
+  <span class="shot">
+    {% if p.image_list %}<img src="/uploads/{{ p.image_list[0] }}" alt="{{ p.name }}" loading="lazy">{% else %}{{ jersey() }}{% endif %}
+    {% if not p.available %}<em class="badge off">Sold out</em>{% elif p.badge %}<em class="badge">{{ p.badge }}</em>{% endif %}
+  </span>
+  <span class="info"><strong>{{ p.team }}</strong><span class="muted">{{ p.name }} · {{ p.season }}</span><span class="price">{{ p.price|naira }}</span></span>
+</a>
+{% endmacro %}
+
+{% macro tiles() %}
+<div class="tiles">
+{% for href, key, name, text in [('/shop?category=club','photo_club','Club Jerseys','Rep your club.'),('/shop?category=national','photo_national','National Teams','Represent your nation.'),('/shop?category=retro','photo_retro','Retro Jerseys','Iconic. Timeless.'),('/collections#leagues','photo_league','League Collections','Shop by league.')] %}
+  <a class="tile" href="{{ href }}">{% if settings[key] %}<img class="cover" src="/uploads/{{ settings[key] }}" alt="" loading="lazy">{% else %}{{ jersey("") }}{% endif %}<span><strong>{{ name }}</strong><small>{{ text }}</small></span><b aria-hidden="true">→</b></a>
+{% endfor %}
+</div>
+{% endmacro %}
+
+{% macro batch_card(b) %}
+<article class="batch">
+  <span class="shot">{% if b.image %}<img src="/uploads/{{ b.image }}" alt="">{% elif b.items and b.items[0].product.image_list %}<img src="/uploads/{{ b.items[0].product.image_list[0] }}" alt="">{% else %}{{ jersey() }}{% endif %}</span>
+  <div><h3>{{ b.name }}</h3><p><span class="pill {{ 'wait' if b.state == 'open' }}">{{ b.state|title }}</span></p>
+    <p class="muted">Opens {{ b.opens_at|lagos }}<br>Closes {{ b.closes_at|lagos }}{% if b.delivery_estimate %}<br>Est. delivery: {{ b.delivery_estimate }}{% endif %}</p>
+    <a class="btn" href="/group-buys/{{ b.id }}">Explore batch →</a></div>
+</article>
+{% endmacro %}
+
+{% macro tracker(o) %}
+{% if o.cancelled %}<p class="note error">This order was cancelled.</p>{% else %}
+{% set keys = STAGES.keys()|list %}{% set at = keys.index(o.status) %}
+<ol class="tracker">
+{% for key, label in STAGES.items() %}
+  <li class="{{ 'done' if loop.index0 < at else 'now' if loop.index0 == at else '' }}" {% if loop.index0 == at %}aria-current="step"{% endif %}>
+    <i>{{ '✓' if loop.index0 < at else loop.index }}</i><span>{{ label }}{% if loop.index0 == at %} <small>(current)</small>{% endif %}</span></li>
+{% endfor %}
+</ol>{% endif %}
+{% if o.public_update %}<p class="note"><strong>Latest update:</strong> {{ o.public_update }}</p>{% endif %}
+{% endmacro %}
+
+{% macro items_table(o) %}
+<ul class="lines">
+{% for i in o.items %}<li><span><strong>{{ i.product_name }}</strong><br><span class="muted">Size {{ i.size }} × {{ i.quantity }}{% if i.custom_name or i.custom_number %} · {{ i.custom_name }} {{ i.custom_number }}{% endif %}</span></span><span>{{ i.line_total|naira }}</span></li>{% endfor %}
+{% if o.delivery_fee %}<li><span>Delivery</span><span>{{ o.delivery_fee|naira }}</span></li>{% endif %}
+<li class="total"><span>Total</span><span>{{ o.total|naira }}</span></li>
+</ul>
+{% endmacro %}

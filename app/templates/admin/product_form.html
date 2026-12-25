@@ -1,0 +1,17 @@
+{% extends "admin/base.html" %}{% block title %}{{ 'Edit' if p else 'Add' }} product{% endblock %}
+{% macro input(name, label, value, required=False, extra="") %}<label>{{ label }}<input name="{{ name }}" value="{{ value }}" {% if required %}required{% endif %} {{ extra|safe }}></label>{% endmacro %}
+{% block content %}
+<a href="/admin/products">← Products</a><h1>{{ 'Edit' if p else 'Add' }} product</h1>
+<form method="post" enctype="multipart/form-data" class="panel narrow"><input type="hidden" name="csrf" value="{{ csrf }}">
+  {{ input("name", "Product name", p.name if p else "", True) }}
+  {{ input("team", "Club or nation", p.team if p else "", True) }}
+  <div class="pair">{{ input("season", "Season", p.season if p else "") }}{{ input("league", "League", p.league if p else "") }}</div>
+  <label>Category<select name="category">{% for k, v in CATEGORIES.items() %}<option value="{{ k }}" {% if p and p.category == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  <div class="pair">{{ input("price", "Price (₦)", p.price if p else "", True, 'inputmode="numeric"') }}{{ input("badge", "Badge, e.g. New", p.badge if p else "") }}</div>
+  <label>Description<textarea name="description">{{ p.description if p else "" }}</textarea></label>
+  <fieldset><legend>Sizes</legend><div class="sizes">{% for s in SIZES %}<label><input type="checkbox" name="sizes" value="{{ s }}" {% if not p or s in p.size_list %}checked{% endif %}><span>{{ s }}</span></label>{% endfor %}</div></fieldset>
+  <label>Photos (up to 5; choosing new ones replaces the old)<input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple></label>
+  {% for flag, label, default in [('available','In stock',True),('active','Visible in the shop',True),('featured','Show in The Picks',False),('customisable','Allow name and number',True)] %}
+  <label class="check"><input type="checkbox" name="{{ flag }}" {% if (p[flag] if p else default) %}checked{% endif %}> {{ label }}</label>{% endfor %}
+  <button class="btn block">Save product</button></form>
+{% endblock %}
