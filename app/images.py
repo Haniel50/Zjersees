@@ -1,12 +1,12 @@
 import io
-import os
 import secrets
 
 from fastapi import HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from .config import settings
+from .db import Image as StoredImage
+from .db import Write
 
 MAX_UPLOAD = 8 * 1024 * 1024
 Image.MAX_IMAGE_PIXELS = 30_000_000
@@ -30,14 +30,8 @@ def _store(raw: bytes) -> str:
     im.thumbnail((1200, 1500))
     im.info.clear()  # drop location and camera data
     name = secrets.token_hex(12) + ".webp"
-    final = settings.data_dir / "uploads" / name
-    partial = final.with_suffix(".partial")
-    try:
-        with open(partial, "wb") as out:
-            im.save(out, "WEBP", quality=82)
-            out.flush()
-            os.fsync(out.fileno())
-        os.replace(partial, final)
-    finally:
-        partial.unlink(missing_ok=True)
+    out = io.BytesIO()
+    im.save(out, "WEBP", quality=82)
+    with Write.begin() as s:
+        s.add(StoredImage(name=name, data=out.getvalue()))
     return name

@@ -11,34 +11,24 @@ Before launch, work through HANDOVER.md.
 Store: http://localhost:8000 · Admin: http://localhost:8000/admin
 (On Windows PowerShell, set each variable first: `$env:SEED_DEMO="1"`.)
 
-## Put it online (Render)
+## Put it online for free (Render + Neon)
 
-1. Create a **private** GitHub repo and upload the contents of this folder, so `render.yaml` is at the top level.
-   Include the files that start with a dot.
-2. In Render: **New → Blueprint**, then connect the repo.
-3. Enter `ADMIN_PASSWORD` (long and unique) and `KORAPAY_SECRET_KEY` (test key first).
-4. Apply. When it's live, open `/admin` on your Render address.
+1. At neon.com create a free project in the **Frankfurt** region and copy its connection string.
+2. In Render: **New → Blueprint**, pick this repo.
+3. Enter `DATABASE_URL` (the Neon string), `ADMIN_PASSWORD` (10+ characters) and `KORAPAY_SECRET_KEY`.
+4. Apply, then open `/admin`.
 
-Notes:
-- This uses a paid plan with a 1 GB disk. On the free plan, orders and photos are erased on every restart.
-- Deploys cause a short outage because of the disk, so don't deploy while a batch is closing.
-- With a custom domain, set `BASE_URL` to `https://your-domain`.
-- Keep it to one instance.
+What free costs you:
+- The store sleeps after 15 quiet minutes. The next visitor waits about a minute.
+- Neon's free plan only lets you rewind 6 hours, so **download a backup often**.
+- Never remove `DATABASE_URL`: Render's own disk is wiped on every restart.
 
-## Backups and crashes
+## Backups
 
-- A backup is made at start-up and every 6 hours in `/var/data/backups` (the latest 14 are kept).
-- Those sit on the same disk. Download one from Admin → Settings every few days, especially after a batch closes.
-- Photos are not in these backups; Render's daily disk snapshots cover them.
-- If the database is damaged the app refuses to start and says so in the logs. It never silently starts empty over it.
-
-**Restore a backup** (Render → your service → Shell):
-
-    python -m app.restore                      # lists backups
-    python -m app.restore /var/data/backups/<file>.db
-
-Then restart the service. Orders placed after that backup will be missing, so check Korapay for payments since then.
-If the app won't start because the database is damaged, restore Render's latest disk snapshot instead.
+Admin → Settings → Download backup gives one SQLite file with orders, products, settings and photos.
+It holds customer details, so keep it private. To restore Neon data within 6 hours, use Neon's restore.
+With a paid disk and no `DATABASE_URL`, the app uses SQLite, backs itself up every 6 hours, and
+`python -m app.restore <file>` restores a copy.
 
 ## Korapay
 

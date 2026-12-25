@@ -5,11 +5,13 @@ import io
 import json
 import os
 import re
+import sqlite3
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 
-os.environ.update(DATA_DIR=tempfile.mkdtemp(), ADMIN_PASSWORD="pw-for-tests", KORAPAY_SECRET_KEY="sk_test_x",
+os.environ.update(DATABASE_URL=os.environ.get("TEST_DATABASE_URL", ""), DATA_DIR=tempfile.mkdtemp(), ADMIN_PASSWORD="pw-for-tests", KORAPAY_SECRET_KEY="sk_test_x",
                   SEED_DEMO="1", DELIVERY_FEE="500", CUSTOM_FEE="2000", BANK_ACCOUNT_NUMBER="0000000000")
 
 import httpx
@@ -17,9 +19,9 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app import korapay
+from app import korapay, security
 from app.config import settings
-from app.db import Order, Session, backup, check_database, engine, select
+from app.db import POSTGRES, Order, Session, backup, check_database, engine, select
 from app.restore import restore
 from app.main import app
 
@@ -133,6 +135,7 @@ def test_admin_manages_products_and_orders():
 
 
 def admin_client():
+    security._hits.clear()  # each test starts with a fresh login allowance
     c = TestClient(app)
     csrf = token(c)
     c.post("/admin/login", data={"csrf": csrf, "username": "admin", "password": "pw-for-tests"})
@@ -252,6 +255,7 @@ def test_slow_korapay_does_not_freeze_other_visitors(monkeypatch):
     assert asyncio.run(run()) < 1.2
 
 
+@pytest.mark.skipif(POSTGRES, reason="SQLite only")
 def test_database_is_configured_to_survive_crashes():
     with engine.connect() as c:
         got = [c.exec_driver_sql(f"PRAGMA {p}").scalar() for p in ("journal_mode", "synchronous", "foreign_keys")]
@@ -277,6 +281,7 @@ def test_same_checkout_sent_twice_makes_one_order():
     assert len(places) == 1
 
 
+@pytest.mark.skipif(POSTGRES, reason="SQLite only")
 def test_backup_download_and_restore():
     a, csrf = admin_client()
     assert TestClient(app).post("/admin/backup", follow_redirects=False).status_code in (303, 403)
@@ -332,3 +337,17 @@ def test_unexpected_error_shows_safe_page(monkeypatch):
     monkeypatch.setattr("app.shop.active_products", boom)
     r = TestClient(app, raise_server_exceptions=False).get("/shop")
     assert r.status_code == 500 and "secret detail" not in r.text
+
+
+def test_backup_holds_orders_and_photos():
+    a, csrf = admin_client()
+    png = io.BytesIO()
+    Image.new("RGB", (40, 40), "#123").save(png, "PNG")
+    a.post("/admin/settings", data={"csrf": csrf}, files={"photo_retro": ("r.png", png.getvalue(), "image/png")})
+    buy(TestClient(app), "cash", phone="08055555555")
+    with closing(sqlite3.connect(backup("test"))) as db:
+        assert db.execute("select count(*) from orders where phone='08055555555'").fetchone()[0] == 1
+        assert db.execute("select count(*) from images").fetchone()[0] >= 1
+    name = settings.photo_retro
+    assert a.get(f"/uploads/{name}").headers["content-type"] == "image/webp"
+    assert a.get("/uploads/nope.webp").status_code == 404

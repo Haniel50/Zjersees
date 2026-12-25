@@ -4,10 +4,12 @@ import sys
 from contextlib import closing
 from pathlib import Path
 
-from .db import BACKUP_DIR, DB_PATH, backup, check_database
+from .db import BACKUP_DIR, DB_PATH, POSTGRES, backup, check_database
 
 
 def restore(source: Path):
+    if POSTGRES:
+        raise SystemExit("This restores SQLite only. For Postgres use your database provider's restore.")
     check_database(source)
     saved = backup("before-restore") if DB_PATH.exists() else None
     with closing(sqlite3.connect(source)) as old, closing(sqlite3.connect(DB_PATH, timeout=30)) as live:

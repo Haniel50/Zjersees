@@ -10,4 +10,4 @@
 <label>Delivery, returns and refunds terms (shown to customers)<textarea name="policy" maxlength="4000" rows="8">{{ settings.policy }}</textarea></label>
 <p class="muted">Korapay keys and the admin password are set on your host, not here.</p><button class="btn block">Save settings</button></form>
 <form method="post" action="/admin/backup" class="panel narrow"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Backup</h2>
-<p class="muted">Download a copy of orders, products and settings. It holds customer details, so keep it private. Photos are not included.</p><button class="btn ghost">Download backup</button></form>{% endblock %}
+<p class="muted">Download a copy of orders, products and settings. It holds customer details, so keep it private. Photos are included.</p><button class="btn ghost">Download backup</button></form>{% endblock %}

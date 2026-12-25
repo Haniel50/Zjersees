@@ -4,7 +4,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import ForeignKey, create_engine, event, func, inspect, select, text
+from sqlalchemy import ForeignKey, LargeBinary, create_engine, event, func, inspect, select, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 from .config import settings
@@ -21,31 +21,39 @@ STAGES = {
 }
 
 settings.data_dir.mkdir(parents=True, exist_ok=True)
-(settings.data_dir / "uploads").mkdir(exist_ok=True)
 DB_PATH = settings.data_dir / "zjerzees.db"
 BACKUP_DIR = settings.data_dir / "backups"
 KEEP_BACKUPS = 14
-engine = create_engine(f"sqlite:///{DB_PATH}", connect_args={"check_same_thread": False, "timeout": 15})
+POSTGRES = bool(settings.database_url)
 
+if POSTGRES:
+    url = "postgresql+psycopg://" + settings.database_url.split("://", 1)[1]
+    engine = create_engine(url, pool_pre_ping=True, pool_recycle=240, pool_size=5, max_overflow=5)
+else:
+    engine = create_engine(f"sqlite:///{DB_PATH}", connect_args={"check_same_thread": False, "timeout": 15})
 
-@event.listens_for(engine, "connect")
-def _configure(connection, _):
-    connection.isolation_level = None  # we issue BEGIN ourselves (below)
-    for pragma in ("journal_mode=WAL",   # a crash mid-write rolls back cleanly; readers don't block
-                   "synchronous=FULL",   # a committed order is on disk before we say "order placed"
-                   "foreign_keys=ON",    # no items or payments pointing at nothing
-                   "busy_timeout=15000"):
-        connection.execute(f"PRAGMA {pragma}")
+    @event.listens_for(engine, "connect")
+    def _configure(connection, _):
+        connection.isolation_level = None  # we issue BEGIN ourselves (below)
+        for pragma in ("journal_mode=WAL",   # a crash mid-write rolls back cleanly; readers don't block
+                       "synchronous=FULL",   # a committed order is on disk before we say "order placed"
+                       "foreign_keys=ON",    # no items or payments pointing at nothing
+                       "busy_timeout=15000"):
+            connection.execute(f"PRAGMA {pragma}")
 
 
 @event.listens_for(engine, "begin")
 def _begin(connection):
-    connection.exec_driver_sql(f"BEGIN {connection.get_execution_options().get('sqlite_begin', 'DEFERRED')}")
+    """Writers queue up, so two requests can't read the same state and both act on it."""
+    writing = connection.get_execution_options().get("writing", False)
+    if not POSTGRES:
+        connection.exec_driver_sql("BEGIN IMMEDIATE" if writing else "BEGIN")
+    elif writing:
+        connection.exec_driver_sql("SELECT pg_advisory_xact_lock(7001)")
 
 
 Session = sessionmaker(engine, expire_on_commit=False)  # reading
-# Writing: take the write lock up front, so two requests can't read the same state and both act on it.
-Write = sessionmaker(engine.execution_options(sqlite_begin="IMMEDIATE"), expire_on_commit=False)
+Write = sessionmaker(engine.execution_options(writing=True), expire_on_commit=False)
 
 
 def check_database(path):
@@ -56,13 +64,16 @@ def check_database(path):
 
 
 def backup(label="auto") -> Path:
-    """A consistent copy, safe to take while the store is running."""
+    """A consistent SQLite copy of everything, whichever database is in use."""
     BACKUP_DIR.mkdir(exist_ok=True)
     final = BACKUP_DIR / f"zjerzees-{now():%Y%m%d-%H%M%S-%f}-{label}.db"
     partial = final.with_suffix(".partial")
     try:
-        with closing(sqlite3.connect(DB_PATH, timeout=15)) as source, closing(sqlite3.connect(partial)) as copy:
-            source.backup(copy)
+        if POSTGRES:
+            _export(partial)
+        else:
+            with closing(sqlite3.connect(DB_PATH, timeout=15)) as source, closing(sqlite3.connect(partial)) as copy:
+                source.backup(copy)
         check_database(partial)
         os.replace(partial, final)  # never leaves a half-written backup behind
     finally:
@@ -70,6 +81,18 @@ def backup(label="auto") -> Path:
     for old in sorted(BACKUP_DIR.glob(f"*-{label}.db"))[:-KEEP_BACKUPS]:
         old.unlink()
     return final
+
+
+def _export(path):
+    target = create_engine(f"sqlite:///{path}")
+    Base.metadata.create_all(target)
+    snapshot = engine.execution_options(isolation_level="REPEATABLE READ")  # one moment in time
+    with snapshot.connect() as source, target.begin() as out:
+        for table in Base.metadata.sorted_tables:
+            rows = [dict(r._mapping) for r in source.execute(table.select())]
+            if rows:
+                out.execute(table.insert(), rows)
+    target.dispose()
 
 
 def now():
@@ -106,6 +129,13 @@ class Product(Base):
     @property
     def size_list(self):
         return [s for s in SIZES if s in self.sizes.split(",")]
+
+
+class Image(Base):
+    """Photos live in the database, so a host that wipes its disk can't lose them."""
+    __tablename__ = "images"
+    name: Mapped[str] = mapped_column(primary_key=True)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class Batch(Base):
@@ -220,7 +250,7 @@ def _missing_columns():
 
 
 def init_db():
-    if DB_PATH.exists() and DB_PATH.stat().st_size:
+    if not POSTGRES and DB_PATH.exists() and DB_PATH.stat().st_size:
         check_database(DB_PATH)  # refuse to run on a damaged file rather than make it worse
         if _missing_columns():
             backup("before-upgrade")

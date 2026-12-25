@@ -5,15 +5,14 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DataError, OperationalError
 from starlette.exceptions import HTTPException
 from starlette.middleware.sessions import SessionMiddleware
-from starlette.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from starlette.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
 from . import admin, shop
 from .config import settings
-from .db import Session, backup, init_db
+from .db import POSTGRES, Image, Session, backup, init_db
 from .web import render
 
 init_db()
@@ -34,16 +33,17 @@ async def keep_backing_up():
 
 @asynccontextmanager
 async def lifespan(app):
-    task = asyncio.create_task(keep_backing_up())
+    # on Postgres the host's disk is temporary, so copies kept there would be pointless
+    task = None if POSTGRES else asyncio.create_task(keep_backing_up())
     yield
-    task.cancel()
+    if task:
+        task.cancel()
 
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, same_site="lax",
                    https_only=settings.base_url.startswith("https"))
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
-app.mount("/uploads", StaticFiles(directory=settings.data_dir / "uploads"), name="uploads")
 app.include_router(shop.router)
 app.include_router(admin.router)
 
@@ -64,6 +64,16 @@ async def body_limit(request: Request, call_next):
         if not size.isdecimal() or int(size) > limit * 1024 * 1024:
             return PlainTextResponse("That upload is too large. Use smaller photos.", 413)
     return await call_next(request)
+
+
+@app.get("/uploads/{name}")
+def photo(name: str):
+    with Session() as s:
+        found = s.get(Image, name)
+    if not found:
+        return PlainTextResponse("Not found", 404)
+    return Response(found.data, media_type="image/webp",
+                    headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @app.get("/robots.txt")
@@ -101,15 +111,14 @@ async def database_busy(request: Request, exc: OperationalError):
                              headers={"Retry-After": "60"})
 
 
+@app.exception_handler(DataError)
 @app.exception_handler(OverflowError)
-async def too_big(request: Request, exc: OverflowError):
-    return render(request, "error.html", 400, message="That number is too large.")
+async def too_big(request: Request, exc: Exception):
+    return render(request, "error.html", 400, message="Something you entered is too large or not allowed.")
 
 
 @app.api_route("/healthz", methods=["GET", "HEAD"])
 def healthz():
-    with Session() as s:
-        s.execute(text("SELECT 1"))
     return PlainTextResponse("ok")
 
 

@@ -9,6 +9,10 @@ class Settings:
         env = os.environ.get
         self.base_url = (env("BASE_URL") or env("RENDER_EXTERNAL_URL") or "http://localhost:8000").rstrip("/")
         self.data_dir = Path(env("DATA_DIR", "data"))
+        # Postgres (e.g. Neon) when set; otherwise a SQLite file in data_dir
+        self.database_url = env("DATABASE_URL", "").strip()
+        if env("RENDER") and not self.database_url and not env("DATA_DIR"):
+            raise RuntimeError("Set DATABASE_URL. Without it, Render erases every order on restart.")
         self.secret_key = env("SECRET_KEY") or secrets.token_hex(32)
         self.admin_username = env("ADMIN_USERNAME", "admin")
         self.admin_password = env("ADMIN_PASSWORD", "")
