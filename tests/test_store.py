@@ -21,7 +21,7 @@ from PIL import Image
 
 from app import korapay, security
 from app.config import settings
-from app.db import POSTGRES, Order, Session, backup, check_database, engine, select
+from app.db import POSTGRES, Order, Product, Session, backup, check_database, engine, select
 from app.restore import restore
 from app.main import app
 
@@ -62,7 +62,8 @@ def sign(data):
 
 def test_pages_load():
     c = TestClient(app)
-    for path in ["/", "/shop", "/shop?category=club&sort=price_up&low=1&high=999999", "/product/1", "/bag", "/track-order", "/admin/login"]:
+    for path in ["/", "/shop", "/shop/countries", "/shop/clubs", "/shop/clubs?g=La%20Liga&t=barcelona",
+                 "/search?q=arsenal+home", "/product/1", "/bag", "/track-order", "/admin/login"]:
         assert c.get(path).status_code == 200, path
     assert c.get("/product/999").status_code == 404
 
@@ -123,11 +124,12 @@ def test_admin_manages_products_and_orders():
     Image.new("RGB", (400, 500), "#333").save(png, "PNG")
     data = {"csrf": csrf, "name": "New Kit", "team": "Test FC", "category": "club", "price": "45,000",
             "sizes": ["S", "M"], "available": "on", "active": "on"}
-    r = c.post("/admin/products/new", data=data, files={"photos": ("a.png", png.getvalue(), "image/png")})
+    r = c.post("/admin/products/new", data=data, files={"front": ("a.png", png.getvalue(), "image/png")})
     assert "New Kit" in r.text and "/uploads/" in r.text
-    bad = c.post("/admin/products/new", data=data, files={"photos": ("a.png", b"<script>", "image/png")})
+    bad = c.post("/admin/products/new", data=data, files={"front": ("a.png", b"<script>", "image/png")})
     assert bad.status_code == 400
-    for page in ["/admin", "/admin/orders", f"/admin/orders/{o.id}", "/admin/products/1"]:
+    for page in ["/admin", "/admin?view=unpaid", f"/admin/orders/{o.id}", "/admin/products", "/admin/products/new",
+                 "/admin/products/1"]:
         assert c.get(page).status_code == 200, page
     c.post(f"/admin/orders/{o.id}", data={"csrf": csrf, "status": "on_the_way", "payment_status": "paid", "public_update": "Left today"})
     o = last_order()
@@ -184,9 +186,9 @@ def test_review_needs_delivery_and_approval():
     a, csrf = admin_client()
     a.post(f"/admin/orders/{o.id}", data={"csrf": csrf, "status": "delivered", "payment_status": "paid"})
     c.post(f"/order/{o.reference}/review", data=review)
-    assert "Lovely shirt indeed" not in c.get("/").text
+    assert "Lovely shirt indeed" not in c.get("/product/1").text
     a.post("/admin/reviews/1", data={"csrf": csrf, "status": "approved"})
-    assert "Lovely shirt indeed" in c.get("/").text
+    assert "Lovely shirt indeed" in c.get("/product/1").text
 
 
 def test_settings_customers_and_new_pages():
@@ -196,20 +198,20 @@ def test_settings_customers_and_new_pages():
     a.post("/admin/settings", data={"csrf": csrf, "delivery_fee": "700", "custom_fee": "2000",
                                     "bank_account_number": "0000000000", "chest_M": "100 cm"})
     assert "100 cm" in a.get("/product/1").text
-    for page in ["/admin", "/admin/batches", "/admin/batches/new", "/admin/batches/1", "/admin/customers?q=buyer",
+    for page in ["/admin", "/admin/batches", "/admin/batches/new", "/admin/batches/1", "/admin?q=buyer",
                  "/admin/reviews", "/admin/settings", "/collections", "/group-buys"]:
         assert a.get(page).status_code == 200, page
-    assert "Buyer" in a.get("/admin/customers").text
+    assert "Buyer" in a.get("/admin?view=all").text
 
 
 def test_homepage_photos_upload_and_remove():
     a, csrf = admin_client()
     png = io.BytesIO()
     Image.new("RGB", (800, 500), "#654").save(png, "PNG")
-    a.post("/admin/settings", data={"csrf": csrf}, files={"photo_hero": ("h.png", png.getvalue(), "image/png"),
+    a.post("/admin/settings", data={"csrf": csrf}, files={"photo_national": ("h.png", png.getvalue(), "image/png"),
                                                            "photo_club": ("c.png", png.getvalue(), "image/png")})
     assert a.get("/").text.count('class="cover"') == 2
-    a.post("/admin/settings", data={"csrf": csrf, "remove_photo_hero": "on", "remove_photo_club": "on"})
+    a.post("/admin/settings", data={"csrf": csrf, "remove_photo_national": "on", "remove_photo_club": "on"})
     assert 'class="cover"' not in a.get("/").text
 
 
@@ -217,7 +219,7 @@ def test_bad_numbers_do_not_crash():
     c = TestClient(app, raise_server_exceptions=False)
     t = token(c)
     for r in [c.get("/product/99999999999999999999"), c.get("/group-buys/99999999999999999999"),
-              c.get("/shop?low=%C2%B2"), c.post("/bag/add", data={"csrf": t, "product_id": "²", "size": "M"}),
+              c.get("/shop/clubs?g=%C2%B2&t=%C2%B2"), c.post("/bag/add", data={"csrf": t, "product_id": "²", "size": "M"}),
               c.post("/bag/update", data={"csrf": t, "index": "²", "qty": "1"})]:
         assert r.status_code < 500
 
@@ -247,7 +249,7 @@ def test_slow_korapay_does_not_freeze_other_visitors(monkeypatch):
                 "delivery_method": "collection", "location": "Gate", "payment_method": "online"}))
             start = time.time()
             await asyncio.sleep(0.3)
-            await h.get("/shop")
+            await h.get("/search")
             waited = time.time() - start
             await order
             return waited
@@ -335,7 +337,7 @@ def test_unexpected_error_shows_safe_page(monkeypatch):
     def boom(*a, **k):
         raise ValueError("secret detail")
     monkeypatch.setattr("app.shop.active_products", boom)
-    r = TestClient(app, raise_server_exceptions=False).get("/shop")
+    r = TestClient(app, raise_server_exceptions=False).get("/search")
     assert r.status_code == 500 and "secret detail" not in r.text
 
 
@@ -343,11 +345,74 @@ def test_backup_holds_orders_and_photos():
     a, csrf = admin_client()
     png = io.BytesIO()
     Image.new("RGB", (40, 40), "#123").save(png, "PNG")
-    a.post("/admin/settings", data={"csrf": csrf}, files={"photo_retro": ("r.png", png.getvalue(), "image/png")})
+    a.post("/admin/settings", data={"csrf": csrf}, files={"photo_club": ("r.png", png.getvalue(), "image/png")})
     buy(TestClient(app), "cash", phone="08055555555")
     with closing(sqlite3.connect(backup("test"))) as db:
         assert db.execute("select count(*) from orders where phone='08055555555'").fetchone()[0] == 1
         assert db.execute("select count(*) from images").fetchone()[0] >= 1
-    name = settings.photo_retro
+    name = settings.photo_club
     assert a.get(f"/uploads/{name}").headers["content-type"] == "image/webp"
     assert a.get("/uploads/nope.webp").status_code == 404
+
+
+def png(colour="#333"):
+    out = io.BytesIO()
+    Image.new("RGB", (40, 50), colour).save(out, "PNG")
+    return ("p.png", out.getvalue(), "image/png")
+
+
+def test_quick_add_needs_only_team_and_price_and_builds_the_shop():
+    a, csrf = admin_client()
+    home = {"csrf": csrf, "team": "England", "price": "45000", "season": "24/25", "kit": "Home",
+            "available": "on", "active": "on", "customisable": "on", "another": "1"}
+    r = a.post("/admin/products/new", data=home, files={"front": png()}, follow_redirects=False)
+    assert r.headers["location"] == "/admin/products/new?team=England"
+    c = TestClient(app)
+    page = c.get("/shop/countries").text
+    assert "England" in page and "UEFA" in page and "View jerseys" in page
+    first = c.get("/shop/team/england", follow_redirects=False).headers["location"]
+    text = c.get(first).text
+    assert "England 24/25 Home Jersey" in text and "Away" not in text
+    a.post("/admin/products/new", data={**home, "kit": "Away"})
+    assert ">Away</a>" in c.get(first).text  # kit tabs
+    # replacing only the back photo keeps the front
+    pid = int(first.rsplit("/", 1)[1])
+    with Session() as s:
+        front = s.get(Product, pid).front
+    a.post(f"/admin/products/{pid}", data=home, files={"back": png("#911")})
+    with Session() as s:
+        p = s.get(Product, pid)
+    assert p.front == front and p.back and p.back != front and p.category == "national"
+
+
+def test_one_tap_admin_actions():
+    buy(TestClient(app), "cash", phone="08066666666")
+    o = last_order()
+    a, csrf = admin_client()
+    url = f"/admin/orders/{o.id}/quick"
+    a.post(url, data={"csrf": csrf, "do": "paid"})
+    step = {"csrf": csrf, "do": "batch_closed", "was": "received"}
+    a.post(url, data=step)
+    a.post(url, data=step)  # double tap moves once
+    o = last_order()
+    assert (o.payment_status, o.status) == ("paid", "batch_closed")
+    a.post("/admin/products/1/quick", data={"csrf": csrf, "price": "81,000"})
+    a.post("/admin/products/1/quick", data={"csrf": csrf, "do": "stock"})
+    with Session() as s:
+        p = s.get(Product, 1)
+        assert (p.price, p.available) == (81000, False)
+    a.post("/admin/products/1/quick", data={"csrf": csrf, "price": "80000"})
+    a.post("/admin/products/1/quick", data={"csrf": csrf, "do": "stock"})
+    assert TestClient(app).post(url, data={"do": "paid"}, follow_redirects=False).status_code in (303, 403)
+
+
+def test_returning_shopper_is_not_asked_twice():
+    c = TestClient(app)
+    buy(c, "cash", phone="08077777777")
+    o = last_order()
+    assert o.reference in c.get("/track-order").text
+    assert o.items[0].product_id == 1
+    csrf = token(c)
+    c.post("/bag/add", data={"csrf": csrf, "product_id": 1, "size": "M"})
+    assert 'value="08077777777"' in c.get("/bag").text
+    assert c.get("/checkout", follow_redirects=False).headers["location"] == "/bag"

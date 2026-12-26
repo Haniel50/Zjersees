@@ -1,12 +1,13 @@
 import re
 import secrets
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.exc import IntegrityError
 
-from . import korapay
+from . import catalogue, korapay
 from .config import settings
 from .db import Batch, Order, OrderItem, Payment, Product, Review, Session, Write, select
 from .images import save_image
@@ -21,6 +22,10 @@ def redirect(url):
     return RedirectResponse(url, status_code=303)
 
 
+def order_line_name(p) -> str:
+    return p.name if p.season in p.name else f"{p.name} {p.season}"
+
+
 def normal_phone(raw: str) -> str:
     digits = re.sub(r"\D", "", raw)
     if digits.startswith("234"):
@@ -32,26 +37,84 @@ def active_products(s):
     return s.scalars(select(Product).where(Product.active).order_by(Product.created_at.desc())).all()
 
 
-@router.get("/")
-def home(request: Request):
-    with Session() as s:
-        items = active_products(s)
-    picks = [p for p in items if p.featured][:8] or items[:8]
-    with Session() as s:
-        batch = next(iter(open_batches(s)), None)
-        reviews = s.scalars(select(Review).where(Review.status == "approved").order_by(Review.id.desc()).limit(6)).all()
-    return render(request, "home.html", picks=picks, batch=batch, reviews=reviews)
-
-
 def open_batches(s):
     return [b for b in s.scalars(select(Batch).order_by(Batch.closes_at)) if b.state in ("open", "upcoming")]
 
 
-@router.get("/collections")
-def collections(request: Request):
+@router.get("/")
+def home(request: Request):
+    with Session() as s:
+        batch = next(iter(open_batches(s)), None)
+    return render(request, "home.html", batch=batch)
+
+
+@router.get("/shop")
+def shop(request: Request):
+    return render(request, "split.html")
+
+
+SECTIONS = {"countries": ("national", catalogue.CONTINENTS), "clubs": ("club", catalogue.LEAGUES)}
+
+
+def teams_for(category, products):
+    """Teams with jerseys, grouped by continent or league. An empty store shows the catalogue instead."""
+    teams = {}
+    for p in products:
+        if p.category == category:
+            d = catalogue.describe(p.team, category, p.league)
+            teams.setdefault(d["slug"], {**d, "stocked": True})
+    if not teams:
+        known = catalogue.COUNTRIES if category == "national" else catalogue.CLUBS
+        teams = {catalogue.slug(n): {**catalogue.describe(n, category), "stocked": False} for n in known}
+    order = list(catalogue.COUNTRIES) + list(catalogue.CLUBS)
+    return sorted(teams.values(), key=lambda t: order.index(t["name"]) if t["name"] in order else len(order))
+
+
+@router.get("/shop/{section}")
+def picker(request: Request, section: str, g: str = "", t: str = ""):
+    if section not in SECTIONS:
+        raise HTTPException(404, "Page not found.")
+    category, group_order = SECTIONS[section]
+    with Session() as s:
+        teams = teams_for(category, active_products(s))
+    groups = [x for x in group_order if any(team["group"] == x for team in teams)]
+    groups += sorted({team["group"] for team in teams} - set(groups))
+    preferred = "Europe" if category == "national" else "Premier League"
+    group = g if g in groups else preferred if preferred in groups else groups[0]
+    shown = [team for team in teams if team["group"] == group]
+    at = next((i for i, team in enumerate(shown) if team["slug"] == t), min(1, len(shown) - 1))
+    return render(request, "picker.html", section=section, groups=groups, group=group, teams=shown, at=at)
+
+
+def kit_order(p):
+    return catalogue.KITS.index(p.kit) if p.kit in catalogue.KITS else 0
+
+
+@router.get("/shop/team/{team}")
+def team_page(request: Request, team: str):
+    with Session() as s:
+        found = [p for p in active_products(s) if catalogue.slug(catalogue.canonical(p.team)) == team]
+    if not found:
+        raise HTTPException(404, "No jerseys for that team yet.")
+    found.sort(key=kit_order)
+    if len({p.kit for p in found}) == len(found):  # the jersey page's kit tabs reach them all
+        return redirect(f"/product/{found[0].id}")
+    return render(request, "grid.html", products=found, title=catalogue.canonical(found[0].team))
+
+
+@router.get("/search")
+def search(request: Request, q: str = ""):
     with Session() as s:
         items = active_products(s)
-    return render(request, "collections.html", leagues=sorted({p.league for p in items if p.league}))
+    words = q.lower().split()
+    found = [p for p in items
+             if all(w in f"{p.name} {p.team} {p.league} {p.season} {p.kit}".lower() for w in words)]
+    return render(request, "grid.html", products=found, title="Search", q=q)
+
+
+@router.get("/collections")
+def collections():
+    return redirect("/shop")
 
 
 @router.get("/group-buys")
@@ -117,7 +180,21 @@ def product(request: Request, pid: int):
             if offer is None:
                 raise HTTPException(404, "That group buy is no longer open for this jersey.")
             batch, price = s.get(Batch, int(bid)), offer
-    return render(request, "product.html", p=p, batch=batch, price=price)
+    team = catalogue.describe(p.team, p.category, p.league)
+    with Session() as s:
+        siblings = [x for x in active_products(s)
+                    if x.category == p.category and catalogue.slug(catalogue.canonical(x.team)) == team["slug"]]
+        kits = {}
+        for x in siblings:  # newest first, so each tab opens the newest of that kit
+            kits.setdefault(x.kit, x)
+        kits[p.kit] = p
+        sold = select(OrderItem.order_id).where(OrderItem.product_id == p.id)
+        reviews = s.scalars(select(Review).where(Review.status == "approved", Review.order_id.in_(sold))
+                            .order_by(Review.id.desc())).all()
+    back = f"/shop/{'countries' if p.category == 'national' else 'clubs'}?g={quote(team['group'])}&t={team['slug']}"
+    rating = round(sum(r.rating for r in reviews) / len(reviews)) if reviews else 0
+    return render(request, "product.html", p=p, batch=batch, price=price, team=team, back=back,
+                  kits=sorted(kits.values(), key=kit_order), reviews=reviews[:6], count=len(reviews), rating=rating)
 
 
 @router.post("/bag/add", dependencies=[Depends(check_csrf)])
@@ -181,10 +258,16 @@ def bag_summary(request: Request):
     return lines, sums, dropped
 
 
+def bag_view(request, status=200, form=None, errors=None, checkout_key=None):
+    lines, sums, dropped = bag_summary(request)
+    return render(request, "bag.html", status, lines=lines, sums=sums, dropped=dropped, errors=errors or {},
+                  form=form if form is not None else request.session.get("me", {}),
+                  checkout_key=checkout_key or secrets.token_urlsafe(18))
+
+
 @router.get("/bag")
 def bag_page(request: Request):
-    lines, sums, dropped = bag_summary(request)
-    return render(request, "bag.html", lines=lines, sums=sums, dropped=dropped)
+    return bag_view(request)
 
 
 @router.post("/bag/update", dependencies=[Depends(check_csrf)])
@@ -202,12 +285,17 @@ async def bag_update(request: Request):
 
 
 @router.get("/checkout")
-def checkout(request: Request):
-    lines, sums, dropped = bag_summary(request)
-    if not lines or dropped:
-        return redirect("/bag")
-    return render(request, "checkout.html", lines=lines, sums=sums, errors={},
-                  form={}, checkout_key=secrets.token_urlsafe(18))
+def checkout():
+    return redirect("/bag")
+
+
+def remember(request: Request, order: Order):
+    """So a returning shopper doesn't type it all again (kept in their own signed cookie)."""
+    request.session["bag"] = []
+    request.session["me"] = {k: getattr(order, k) for k in
+                             ("name", "phone", "email", "delivery_method", "location", "payment_method")}
+    mine = [m for m in request.session.get("orders", []) if m[0] != order.reference]
+    request.session["orders"] = [[order.reference, order.token], *mine][:5]
 
 
 @router.post("/checkout", dependencies=[Depends(check_csrf)])
@@ -236,15 +324,14 @@ async def place_order(request: Request):
     if not f["location"]:
         errors["location"] = "Enter your hall or collection point."
     if errors:
-        return render(request, "checkout.html", 422, lines=lines, sums=sums, form=f, errors=errors,
-                      checkout_key=key)
+        return bag_view(request, 422, f, errors, key)
 
     rate_limit(f"order:{client_ip(request)}", 200)
     fee = settings.delivery_fee if f["delivery_method"] == "delivery" else 0
     with Write.begin() as s:
         twin = key and s.scalar(select(Order).where(Order.checkout_key == key, Order.phone == phone))
         if twin:  # the same form arrived twice
-            request.session["bag"] = []
+            remember(request, twin)
             return redirect(f"/order/{twin.reference}?t={twin.token}")
         order = Order(
             checkout_key=key,
@@ -252,11 +339,11 @@ async def place_order(request: Request):
             token=secrets.token_urlsafe(16), **{**f, "phone": phone},
             subtotal=sums["subtotal"], custom_total=sums["custom"], delivery_fee=fee,
             total=sums["subtotal"] + sums["custom"] + fee,
-            items=[OrderItem(product_name=f"{l['product'].name} {l['product'].season}".strip(), size=l["size"],
-                             custom_name=l["name"], custom_number=l["number"], quantity=l["qty"],
+            items=[OrderItem(product_name=order_line_name(l["product"]), size=l["size"],
+                             custom_name=l["name"], custom_number=l["number"], quantity=l["qty"], product_id=l["id"],
                              unit_price=l["price"], custom_fee=l["fee"], batch_id=l.get("batch")) for l in lines])
         s.add(order)
-    request.session["bag"] = []
+    remember(request, order)
     if f["payment_method"] == "online":
         try:
             return redirect(await run_in_threadpool(korapay.start_checkout, order))
@@ -373,7 +460,8 @@ def policies(request: Request):
 
 @router.get("/track-order")
 def track(request: Request):
-    return render(request, "track.html", o=None, error="", ref=request.query_params.get("ref", ""))
+    return render(request, "track.html", o=None, error="", ref=request.query_params.get("ref", ""),
+                  mine=request.session.get("orders", []))
 
 
 @router.post("/track-order", dependencies=[Depends(check_csrf)])
@@ -386,4 +474,4 @@ async def track_lookup(request: Request):
     with Session() as s:
         o = s.scalar(select(Order).where(Order.reference == ref, Order.phone == phone))
     error = "" if o else "No order matches that reference and phone number."
-    return render(request, "track.html", o=o, error=error, ref=ref)
+    return render(request, "track.html", o=o, error=error, ref=ref, mine=[])

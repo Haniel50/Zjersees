@@ -37,7 +37,7 @@ def start_checkout(order: Order) -> str:
         "customer": {"name": order.name, "email": order.email},
         "redirect_url": f"{settings.base_url}/pay/return/{order.reference}/{order.token}",
         "notification_url": f"{settings.base_url}/webhooks/korapay",
-        "narration": f"Zjerzees order {order.reference}",
+        "narration": f"Zee's Stores order {order.reference}",
     })
     return data["checkout_url"]
 

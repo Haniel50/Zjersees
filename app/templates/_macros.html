@@ -1,31 +1,31 @@
-{% macro jersey(label="Photo coming soon") %}
-<svg class="ph" viewBox="0 0 200 220" role="img" aria-label="{{ label }}"><path d="M68 28 30 44 12 90l30 12 10-20v112h96V82l10 20 30-12-18-46-38-16c-6 20-58 20-64 0z"/><text x="100" y="214">{{ label }}</text></svg>
+{% macro jersey(label="Photo coming soon", number="", name="") %}
+<svg class="ph" viewBox="0 0 200 220" role="img" aria-label="{{ label or 'Jersey' }}"><path d="M68 28 30 44 12 90l30 12 10-20v112h96V82l10 20 30-12-18-46-38-16c-6 20-58 20-64 0z"/>{% if name %}<text class="nm" x="100" y="82">{{ name }}</text>{% endif %}{% if number %}<text class="no" x="100" y="150">{{ number }}</text>{% endif %}<text x="100" y="214">{{ label }}</text></svg>
 {% endmacro %}
 
-{% macro card(p) %}
-<a class="card" href="/product/{{ p.id }}">
+{% macro panel(key, number) %}
+{% if settings[key] %}<img class="cover" src="/uploads/{{ settings[key] }}" alt="">{% else %}{{ jersey("", number) }}{% endif %}
+{% endmacro %}
+
+{% macro badge(t) %}
+<span class="badge-art"{% if not t.flag and not settings.badges.get(t.slug) %} style="background:{{ t.colours[0] }};color:{{ t.colours[1] }}"{% endif %}>{% if settings.badges.get(t.slug) %}<img src="/uploads/{{ settings.badges[t.slug] }}" alt="">{% elif t.flag %}{{ t.flag|safe }}{% else %}<i>{{ t.initials }}</i>{% endif %}</span>
+{% endmacro %}
+
+{% macro card(p, price=None, suffix="") %}
+<a class="card" href="/product/{{ p.id }}{{ suffix }}">
   <span class="shot">
-    {% if p.image_list %}<img src="/uploads/{{ p.image_list[0] }}" alt="{{ p.name }}" loading="lazy">{% else %}{{ jersey() }}{% endif %}
+    {% if p.front %}<img src="/uploads/{{ p.front }}" alt="{{ p.name }}" loading="lazy">{% else %}{{ jersey() }}{% endif %}
     {% if not p.available %}<em class="badge off">Sold out</em>{% elif p.badge %}<em class="badge">{{ p.badge }}</em>{% endif %}
   </span>
-  <span class="info"><strong>{{ p.team }}</strong><span class="muted">{{ p.name }} · {{ p.season }}</span><span class="price">{{ p.price|naira }}</span></span>
+  <span class="info"><strong>{{ p.name }}</strong><span class="price">{{ (price or p.price)|naira }}</span></span>
 </a>
-{% endmacro %}
-
-{% macro tiles() %}
-<div class="tiles">
-{% for href, key, name, text in [('/shop?category=club','photo_club','Club Jerseys','Rep your club.'),('/shop?category=national','photo_national','National Teams','Represent your nation.'),('/shop?category=retro','photo_retro','Retro Jerseys','Iconic. Timeless.'),('/collections#leagues','photo_league','League Collections','Shop by league.')] %}
-  <a class="tile" href="{{ href }}">{% if settings[key] %}<img class="cover" src="/uploads/{{ settings[key] }}" alt="" loading="lazy">{% else %}{{ jersey("") }}{% endif %}<span><strong>{{ name }}</strong><small>{{ text }}</small></span><b aria-hidden="true">→</b></a>
-{% endfor %}
-</div>
 {% endmacro %}
 
 {% macro batch_card(b) %}
 <article class="batch">
-  <span class="shot">{% if b.image %}<img src="/uploads/{{ b.image }}" alt="">{% elif b.items and b.items[0].product.image_list %}<img src="/uploads/{{ b.items[0].product.image_list[0] }}" alt="">{% else %}{{ jersey() }}{% endif %}</span>
+  <span class="shot">{% if b.image %}<img src="/uploads/{{ b.image }}" alt="">{% elif b.items and b.items[0].product.front %}<img src="/uploads/{{ b.items[0].product.front }}" alt="">{% else %}{{ jersey() }}{% endif %}</span>
   <div><h3>{{ b.name }}</h3><p><span class="pill {{ 'wait' if b.state == 'open' }}">{{ b.state|title }}</span></p>
-    <p class="muted">Opens {{ b.opens_at|lagos }}<br>Closes {{ b.closes_at|lagos }}{% if b.delivery_estimate %}<br>Est. delivery: {{ b.delivery_estimate }}{% endif %}</p>
-    <a class="btn" href="/group-buys/{{ b.id }}">Explore batch →</a></div>
+    <p class="muted">Closes {{ b.closes_at|lagos }}{% if b.delivery_estimate %}<br>Est. delivery: {{ b.delivery_estimate }}{% endif %}</p>
+    <a class="btn" href="/group-buys/{{ b.id }}">Join this batch →</a></div>
 </article>
 {% endmacro %}
 
@@ -35,7 +35,7 @@
 <ol class="tracker">
 {% for key, label in STAGES.items() %}
   <li class="{{ 'done' if loop.index0 < at else 'now' if loop.index0 == at else '' }}" {% if loop.index0 == at %}aria-current="step"{% endif %}>
-    <i>{{ '✓' if loop.index0 < at else loop.index }}</i><span>{{ label }}{% if loop.index0 == at %} <small>(current)</small>{% endif %}</span></li>
+    <i>{{ '✓' if loop.index0 < at else loop.index }}</i><span>{{ label }}</span></li>
 {% endfor %}
 </ol>{% endif %}
 {% if o.public_update %}<p class="note"><strong>Latest update:</strong> {{ o.public_update }}</p>{% endif %}

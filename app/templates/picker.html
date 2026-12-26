@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% from "_macros.html" import badge %}
+{% block title %}{{ 'Countries' if section == 'countries' else 'Clubs' }}{% endblock %}{% block body %}full{% endblock %}{% block footer %}{% endblock %}
+{% block content %}
+{% set n = teams|length %}{% set gi = groups.index(group) %}{% set m = groups|length %}
+<h1 class="sr">{{ group }}: choose a {{ 'country' if section == 'countries' else 'club' }}</h1>
+<nav class="groups" aria-label="{{ 'Continent' if section == 'countries' else 'League' }}">
+  <a class="arrow" href="?g={{ groups[(gi - 1) % m]|urlencode }}" aria-label="Previous">‹</a>
+  <div>{% for g in groups %}<a href="?g={{ g|urlencode }}" {% if g == group %}aria-current="page"{% endif %}>{{ g }}</a>{% endfor %}</div>
+  <a class="arrow" href="?g={{ groups[(gi + 1) % m]|urlencode }}" aria-label="Next">›</a>
+</nav>
+<div class="carousel" data-at="{{ at }}">
+  <a class="arrow" data-step="-1" href="?g={{ group|urlencode }}&t={{ teams[(at - 1) % n].slug }}" aria-label="Previous team">‹</a>
+  <div class="ring">
+    {% for t in teams %}
+    <div class="team {{ 'cur' if loop.index0 == at else 'next' if loop.index0 == (at + 1) % n else 'prev' if loop.index0 == (at - 1) % n else '' }}">
+      <a class="pick" href="?g={{ group|urlencode }}&t={{ t.slug }}" {% if t.stocked %}data-go="/shop/team/{{ t.slug }}"{% endif %}>{{ badge(t) }}<strong>{{ t.name }}</strong></a>
+      <span class="sub">{{ t.subtitle }}</span>
+      {% if t.stocked %}<a class="btn glow" href="/shop/team/{{ t.slug }}">View jerseys</a>{% else %}<span class="btn soon">Coming soon</span>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <a class="arrow" data-step="1" href="?g={{ group|urlencode }}&t={{ teams[(at + 1) % n].slug }}" aria-label="Next team">›</a>
+</div>
+<div class="strip" aria-label="All teams">
+  {% for t in teams %}<a href="?g={{ group|urlencode }}&t={{ t.slug }}" data-index="{{ loop.index0 }}" title="{{ t.name }}" aria-label="{{ t.name }}" {% if loop.index0 == at %}aria-current="true"{% endif %}>{{ badge(t) }}</a>{% endfor %}
+</div>
+{% endblock %}

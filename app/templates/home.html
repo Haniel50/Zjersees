@@ -1,25 +1,14 @@
-{% extends "base.html" %}{% from "_macros.html" import card, batch_card, tiles %}
+{% extends "base.html" %}{% from "_macros.html" import panel %}
+{% block body %}full{% endblock %}{% block footer %}{% endblock %}
 {% block content %}
-<section class="hero">
-  {% if settings.photo_hero %}<img class="cover" src="/uploads/{{ settings.photo_hero }}" alt="">{% endif %}
-  <div class="wrap"><h1>WEAR YOUR<br><span>GAME.</span></h1>
-  <p>Your colours. Your club. Your identity.</p>
-  <div class="row"><a class="btn" href="/shop">Shop jerseys →</a><a class="btn ghost" href="/collections">Explore collections</a></div></div>
+<section class="landing">
+  <a class="side-art left" href="/shop/countries" aria-label="Country jerseys">{{ panel("photo_national", "9") }}</a>
+  <div class="centre">
+    <h1><img src="/static/img/logo-full.png" alt="Zee's Stores: Love. Quality. Style."></h1>
+    <a class="btn glow" href="/shop">Shop now</a>
+    {% if batch and batch.state == 'open' %}<a class="batch-link" href="/group-buys/{{ batch.id }}">Group buy open: {{ batch.name }} →</a>{% endif %}
+  </div>
+  <a class="side-art right" href="/shop/clubs" aria-label="Club jerseys">{{ panel("photo_club", "9") }}</a>
 </section>
-<section class="wrap" id="collections">
-  <div class="head"><h2>THE COLLECTION</h2><a href="/shop">Explore all →</a></div>
-  {{ tiles() }}
-</section>
-<section class="wrap">
-  <div class="head"><h2>THE PICKS</h2><a href="/shop">View all →</a></div>
-  {% if picks %}<div class="grid">{% for p in picks %}{{ card(p) }}{% endfor %}</div>
-  {% else %}<p class="muted">The first drop is on its way.</p>{% endif %}
-</section>
-{% if batch %}<section class="wrap"><div class="head"><h2>GET YOUR JERSEY. GET IT TOGETHER.</h2></div>
-  <p class="muted">Join a group-buy batch and get your jersey with everyone else's.</p>{{ batch_card(batch) }}</section>{% endif %}
-<section class="statement"><div class="wrap"><p>Football is more than a game.</p><p class="muted">It's identity, history and belonging.</p></div></section>
-{% if reviews %}<section class="wrap"><div class="head"><h2>CUSTOMER REVIEWS</h2></div><div class="reviews">
-{% for r in reviews %}<figure class="panel">{% if r.image %}<img src="/uploads/{{ r.image }}" alt="Photo from {{ r.display_name }}" loading="lazy">{% endif %}
-  <p class="stars" role="img" aria-label="{{ r.rating }} out of 5">{{ '★' * r.rating }}{{ '☆' * (5 - r.rating) }}</p><blockquote>{{ r.text }}</blockquote><figcaption class="muted">{{ r.display_name }}</figcaption></figure>{% endfor %}
-</div></section>{% endif %}
+<p class="legal"><a href="/policies">Terms and privacy</a></p>
 {% endblock %}

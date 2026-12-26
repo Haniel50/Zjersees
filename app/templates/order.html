@@ -1,23 +1,25 @@
-{% extends "base.html" %}{% from "_macros.html" import items_table %}
+{% extends "base.html" %}{% from "_macros.html" import items_table, tracker %}
 {% block title %}Order {{ o.reference }}{% endblock %}
 {% block content %}
 <section class="wrap narrow">
-  <h1>YOUR ORDER IS IN.</h1>
-  <p>Order reference: <strong class="ref">{{ o.reference }}</strong><br><span class="muted">Keep it. You need it and your phone number to track the order.</span></p>
-  {% if o.cancelled %}<p class="note error">This order was cancelled.</p>
-  {% elif o.payment_status == 'paid' %}<p class="note success">✓ Payment confirmed. We'll update your tracker as the order moves.</p>
+  <h1>{{ 'DELIVERED' if o.status == 'delivered' else 'YOUR ORDER IS IN' }}</h1>
+  <p>Order <strong class="ref">{{ o.reference }}</strong><br><span class="muted">This page is in <a href="/track-order">My orders</a> on this phone.</span></p>
+  {% if o.cancelled %}
+  {% elif o.payment_status == 'paid' %}<p class="note success">✓ Payment confirmed.</p>
   {% else %}<div class="note"><strong>⏳ Payment pending.</strong>
-    {% if o.payment_method == 'transfer' %}<p>Transfer <strong>{{ o.total|naira }}</strong> to:<br>{{ settings.bank_name }} · <strong>{{ settings.bank_account_number }}</strong><br>{{ settings.bank_account_name }}<br>Use <strong>{{ o.reference }}</strong> as the narration. We confirm it manually.</p>
-    {% elif o.payment_method == 'cash' %}<p>An agent will contact you on {{ o.phone }} to collect <strong>{{ o.total|naira }}</strong> and confirm it.</p>
-    {% else %}<p>Not paid yet. If you've just paid, refresh in a minute before trying again.</p>
-    <form method="post" action="/order/{{ o.reference }}/pay"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="t" value="{{ o.token }}"><button class="btn">Pay now</button></form>{% endif %}</div>{% endif %}
+    {% if o.payment_method == 'transfer' %}<p>Transfer <strong>{{ o.total|naira }}</strong> to {{ settings.bank_name }} · {{ settings.bank_account_name }}</p>
+      <p><strong class="ref">{{ settings.bank_account_number }}</strong> <button type="button" class="btn ghost small" data-copy="{{ settings.bank_account_number }}">Copy</button></p>
+      <p>Use <strong>{{ o.reference }}</strong> as the narration. <button type="button" class="btn ghost small" data-copy="{{ o.reference }}">Copy</button></p>
+    {% elif o.payment_method == 'cash' %}<p>We'll contact you on {{ o.phone }} to collect <strong>{{ o.total|naira }}</strong>.</p>
+    {% else %}<p>If you've just paid, refresh in a minute before trying again.</p>
+    <form method="post" action="/order/{{ o.reference }}/pay"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="t" value="{{ o.token }}"><button class="btn gold">Pay now</button></form>{% endif %}</div>{% endif %}
+  {{ tracker(o) }}
   {{ items_table(o) }}
-  <a class="btn ghost" href="/track-order?ref={{ o.reference }}">Track order</a>
-  {% if review %}<p class="muted">You've sent a review for this order.</p>
+  {% if review %}<p class="muted">Thanks for your review.</p>
   {% elif o.status == 'delivered' and not o.cancelled %}<form id="review" method="post" enctype="multipart/form-data" action="/order/{{ o.reference }}/review" class="panel">
-    <h2>Leave a review</h2><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="t" value="{{ o.token }}">
-    <label>Name to show<input name="display_name" maxlength="40" required></label>
-    <label>Rating<select name="rating">{% for n in [5,4,3,2,1] %}<option value="{{ n }}">{{ n }} out of 5</option>{% endfor %}</select></label>
+    <h2>Rate your jersey</h2><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="t" value="{{ o.token }}">
+    <label>Rating<select name="rating">{% for n in [5,4,3,2,1] %}<option value="{{ n }}">{{ '★' * n }}</option>{% endfor %}</select></label>
+    <label>Name to show<input name="display_name" maxlength="40" value="{{ o.name.split()[0] }}" required></label>
     <label>Your review<textarea name="text" maxlength="600" required></textarea></label>
     <label>Photo (optional; shown publicly if approved)<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
     <button class="btn">Send review</button></form>{% endif %}

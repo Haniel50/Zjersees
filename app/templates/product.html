@@ -1,34 +1,42 @@
 {% extends "base.html" %}{% from "_macros.html" import jersey %}
 {% block title %}{{ p.name }}{% endblock %}
 {% block content %}
-<section class="wrap split">
-  <div>
-    <div class="shot big">{% if p.image_list %}<img id="main-photo" src="/uploads/{{ p.image_list[0] }}" alt="{{ p.name }}">{% else %}{{ jersey() }}{% endif %}</div>
-    {% if p.image_list|length > 1 %}<div class="thumbs">{% for i in p.image_list %}<button type="button" data-photo="/uploads/{{ i }}" aria-label="Photo {{ loop.index }}"><img src="/uploads/{{ i }}" alt=""></button>{% endfor %}</div>{% endif %}
+<section class="wrap">
+  <a class="back" href="{{ '/group-buys/%d' % batch.id if batch else back }}">← {{ batch.name if batch else team.name }}</a>
+  <div class="split product">
+    <div class="stage">
+      <div class="view front">{% if p.front %}<img src="/uploads/{{ p.front }}" alt="{{ p.name }}, front">{% else %}{{ jersey() }}{% endif %}</div>
+      <div class="view back" hidden>{% if p.back %}<img src="/uploads/{{ p.back }}" alt="{{ p.name }}, back">{% else %}{{ jersey("") }}{% endif %}
+        <svg class="print" viewBox="0 0 200 250" aria-hidden="true"><text id="pv-name" x="100" y="86"></text><text id="pv-num" x="100" y="150"></text></svg></div>
+      <div class="switches">
+        <div class="seg" role="group" aria-label="View"><button type="button" data-view="front" aria-pressed="true">Front</button><button type="button" data-view="back" aria-pressed="false">Back</button></div>
+        {% if kits|length > 1 and not batch %}<nav class="seg" aria-label="Kit">{% for k in kits %}<a href="/product/{{ k.id }}" {% if k.id == p.id %}aria-current="page"{% endif %}>{{ k.kit }}</a>{% endfor %}</nav>{% endif %}
+      </div>
+    </div>
+    <form method="post" action="/bag/add" id="add" data-price="{{ price }}" data-fee="{{ settings.custom_fee }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="product_id" value="{{ p.id }}">{% if batch %}<input type="hidden" name="batch_id" value="{{ batch.id }}">
+      <p class="note">Group buy. Closes {{ batch.closes_at|lagos }}.</p>{% endif %}
+      <p class="eyebrow">{{ team.name }} • {{ p.kit }} kit</p><h1>{{ p.name }}</h1>
+      <p class="price big-price">{{ price|naira }}</p>
+      <p class="meta">{% if count %}<a href="#reviews"><span class="stars">{{ '★' * rating }}{{ '☆' * (5 - rating) }}</span> ({{ count }} review{{ 's' if count != 1 }})</a> • {% endif %}<span class="{{ 'ok' if p.available else 'bad' }}">{{ 'In stock' if p.available else 'Sold out' }}</span></p>
+      {% if p.description %}<p class="muted">{{ p.description }}</p>{% endif %}
+      <fieldset><legend>Select size</legend><div class="sizes">{% for s in p.size_list %}<label><input type="radio" name="size" value="{{ s }}" required {% if p.size_list|length == 1 %}checked{% endif %}><span>{{ s }}</span></label>{% endfor %}</div>
+        {% if settings.size_chart and settings.size_chart.values()|map(attribute='chest')|select|list %}<button type="button" class="link" data-open="guide">Size guide</button>{% endif %}</fieldset>
+      {% if p.customisable %}<div class="custom">
+        <label class="switch"><strong>Name and number</strong><span>{% if settings.custom_fee %}<b class="price">+{{ settings.custom_fee|naira }}</b>{% endif %}<input type="checkbox" id="custom-on" role="switch"><i></i></span></label>
+        <div class="pair" id="custom-fields"><label>Player name<input name="custom_name" maxlength="14" autocomplete="off" autocapitalize="characters"></label><label>Squad number<input name="custom_number" inputmode="numeric" pattern="\d{1,2}" maxlength="2"></label></div>
+      </div>{% endif %}
+      <button class="btn block gold" {% if not p.available %}disabled{% endif %}>{% if p.available %}<span>Add to bag — <span id="add-total">{{ price|naira }}</span></span>{% else %}Sold out{% endif %}</button>
+      <p id="added" role="status"></p>
+      <p class="assure">{{ 'Campus delivery ' ~ settings.delivery_fee|naira if settings.delivery_fee else 'Free campus delivery' }} • Or collect</p>
+    </form>
   </div>
-  <form method="post" action="/bag/add" id="add">
-    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="product_id" value="{{ p.id }}">{% if batch %}<input type="hidden" name="batch_id" value="{{ batch.id }}">
-    <p class="note">Group buy: {{ batch.name }}. Closes {{ batch.closes_at|lagos }}.</p>{% endif %}
-    <p class="muted">{{ p.team }} · {{ p.season }}</p><h1>{{ p.name }}</h1>
-    <p class="price big-price">{{ price|naira }}</p>
-    <p>{% if p.available %}<span class="ok">● Available</span>{% else %}<span class="bad">● Sold out</span>{% endif %}</p>
-    {% if p.description %}<p>{{ p.description }}</p>{% endif %}
-    <fieldset><legend>Size</legend><div class="sizes">{% for s in p.size_list %}<label><input type="radio" name="size" value="{{ s }}" required><span>{{ s }}</span></label>{% endfor %}</div>
-      <button type="button" class="link" data-open="guide">Size guide</button></fieldset>
-    {% if p.customisable %}<fieldset><legend>Customise (optional){% if settings.custom_fee %} · +{{ settings.custom_fee|naira }}{% endif %}</legend>
-      <div class="pair"><label>Name<input name="custom_name" maxlength="14" autocomplete="off"></label><label>Number<input name="custom_number" inputmode="numeric" pattern="\d{1,2}" maxlength="2"></label></div>
-      <svg class="preview" viewBox="0 0 200 200" role="img" aria-label="Preview of your name and number"><path d="M68 20 30 36 12 82l30 12 10-20v112h96V74l10 20 30-12-18-46-38-16c-6 12-58 12-64 0z"/><text id="pv-name" x="100" y="78">YOUR NAME</text><text id="pv-num" x="100" y="145">10</text></svg>
-      <small class="muted">Preview is a guide. Lettering and colours follow the jersey.</small></fieldset>{% endif %}
-    <button class="btn block" {% if not p.available %}disabled{% endif %}>{{ 'Add to bag' if p.available else 'Sold out' }}</button>
-    <p id="added" role="status"></p>
-  </form>
+  {% if reviews %}<div id="reviews" class="reviews">{% for r in reviews %}<figure class="panel">{% if r.image %}<img src="/uploads/{{ r.image }}" alt="Photo from {{ r.display_name }}" loading="lazy">{% endif %}
+    <p class="stars" role="img" aria-label="{{ r.rating }} out of 5">{{ '★' * r.rating }}{{ '☆' * (5 - r.rating) }}</p><blockquote>{{ r.text }}</blockquote><figcaption class="muted">{{ r.display_name }}</figcaption></figure>{% endfor %}</div>{% endif %}
 </section>
 <dialog id="guide">
   <h2>Size guide</h2>
-  {% set chart = settings.size_chart %}
-  {% if chart and chart.values()|map(attribute='chest')|select|list %}<table><tr><th>Size</th><th>Chest</th><th>Length</th></tr>
-    {% for size, m in chart.items() %}<tr><th>{{ size }}</th><td>{{ m.chest }}</td><td>{{ m.length }}</td></tr>{% endfor %}</table>
-  {% else %}<p>Measurements are coming soon. Ask us before ordering if you're unsure.</p>{% endif %}
+  <table><tr><th>Size</th><th>Chest</th><th>Length</th></tr>{% for size, m in settings.size_chart.items() %}<tr><th>{{ size }}</th><td>{{ m.chest }}</td><td>{{ m.length }}</td></tr>{% endfor %}</table>
   <form method="dialog"><button class="btn ghost">Close</button></form>
 </dialog>
 {% endblock %}

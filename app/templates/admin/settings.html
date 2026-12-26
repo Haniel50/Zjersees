@@ -1,13 +1,13 @@
 {% extends "admin/base.html" %}{% block title %}Settings{% endblock %}
-{% block content %}<h1>Settings</h1><form method="post" enctype="multipart/form-data" class="panel narrow"><input type="hidden" name="csrf" value="{{ csrf }}">
-{% for key, label, value in [('delivery_fee','Campus delivery fee (₦)',settings.delivery_fee),('custom_fee','Name and number fee (₦)',settings.custom_fee),('bank_name','Bank name',settings.bank_name),('bank_account_name','Account name',settings.bank_account_name),('bank_account_number','Account number',settings.bank_account_number),('contact','Contact phone',settings.contact),('instagram','Instagram link',settings.instagram),('tiktok','TikTok link',settings.tiktok),('snapchat','Snapchat link',settings.snapchat)] %}
-<label>{{ label }}<input name="{{ key }}" value="{{ value }}"></label>{% endfor %}
-<fieldset><legend>Size chart (include units, e.g. 96 cm)</legend>{% for s in SIZES %}{% set m = settings.size_chart.get(s, {}) %}<div class="row"><strong class="sz">{{ s }}</strong><input name="chest_{{ s }}" value="{{ m.get('chest','') }}" placeholder="Chest" aria-label="{{ s }} chest"><input name="length_{{ s }}" value="{{ m.get('length','') }}" placeholder="Length" aria-label="{{ s }} length"></div>{% endfor %}</fieldset>
-<fieldset><legend>Homepage photos</legend><p class="muted">Use photos you took or have permission to use. A wide photo works best for the main banner.</p>
-{% for key, label in [('photo_hero','Main banner'),('photo_club','Club Jerseys tile'),('photo_national','National Teams tile'),('photo_retro','Retro Jerseys tile'),('photo_league','League Collections tile')] %}
-<label>{{ label }}<input type="file" name="{{ key }}" accept="image/jpeg,image/png,image/webp"></label>
-{% if settings[key] %}<div class="row"><img class="thumb" src="/uploads/{{ settings[key] }}" alt="Current {{ label }}"><label class="check"><input type="checkbox" name="remove_{{ key }}"> Remove</label></div>{% endif %}{% endfor %}</fieldset>
-<label>Delivery, returns and refunds terms (shown to customers)<textarea name="policy" maxlength="4000" rows="8">{{ settings.policy }}</textarea></label>
-<p class="muted">Korapay keys and the admin password are set on your host, not here.</p><button class="btn block">Save settings</button></form>
+{% macro inputs(rows) %}{% for key, label in rows %}<label>{{ label }}<input name="{{ key }}" value="{{ settings[key] }}"></label>{% endfor %}{% endmacro %}
+{% block content %}<form method="post" enctype="multipart/form-data" class="panel narrow"><input type="hidden" name="csrf" value="{{ csrf }}">
+<details open><summary>Fees and bank</summary>{{ inputs([('delivery_fee','Campus delivery fee (₦)'),('custom_fee','Name and number fee (₦)'),('bank_name','Bank name'),('bank_account_name','Account name'),('bank_account_number','Account number')]) }}</details>
+<details><summary>Contact and socials</summary>{{ inputs([('contact','WhatsApp number'),('instagram','Instagram link'),('tiktok','TikTok link'),('snapchat','Snapchat link')]) }}</details>
+<details><summary>Landing page photos</summary><p class="muted">Use photos you took or have permission to use. Tall photos work best.</p>
+{% for key, label in [('photo_national','Country side (left)'),('photo_club','Club side (right)')] %}<label>{{ label }}<input type="file" name="{{ key }}" accept="image/jpeg,image/png,image/webp"></label>
+{% if settings[key] %}<div class="row"><img class="thumb" src="/uploads/{{ settings[key] }}" alt="Current {{ label }}"><label class="check"><input type="checkbox" name="remove_{{ key }}"> Remove</label></div>{% endif %}{% endfor %}</details>
+<details><summary>Size chart</summary><p class="muted">Include units, e.g. 96 cm.</p>{% for s in SIZES %}{% set m = settings.size_chart.get(s, {}) %}<div class="row"><strong class="sz">{{ s }}</strong><input name="chest_{{ s }}" value="{{ m.get('chest','') }}" placeholder="Chest" aria-label="{{ s }} chest"><input name="length_{{ s }}" value="{{ m.get('length','') }}" placeholder="Length" aria-label="{{ s }} length"></div>{% endfor %}</details>
+<details><summary>Delivery, returns and refunds terms</summary><label>Shown to customers<textarea name="policy" maxlength="4000" rows="8">{{ settings.policy }}</textarea></label></details>
+<button class="btn block">Save settings</button></form>
 <form method="post" action="/admin/backup" class="panel narrow"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Backup</h2>
-<p class="muted">Download a copy of orders, products and settings. It holds customer details, so keep it private. Photos are included.</p><button class="btn ghost">Download backup</button></form>{% endblock %}
+<p class="muted">A copy of orders, jerseys, settings and photos. It holds customer details, so keep it private.</p><button class="btn ghost">Download backup</button></form>{% endblock %}

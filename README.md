@@ -36,10 +36,16 @@ Start with the test secret key. Place an order, pay on Korapay's test checkout a
 shows "Payment confirmed". Then switch to the live key. The store sends the webhook address with each payment.
 An order is marked paid only after the server asks Korapay and the status, currency and amount match.
 
+## How shopping works
+
+Landing → **Shop now** → Country or Club → pick the team → jersey page (Front/Back, Home/Away/Third) → bag and checkout on one page.
+Teams show once they have a jersey. Built-in teams and flags are in `app/catalogue.py`.
+
 ## Before launch
 
-- Add real products and photos in Admin → Products (don't set `SEED_DEMO`).
-- In Admin → Settings, add homepage photos, size measurements, fees and bank details.
+- Admin → Jerseys → Add jersey: choose the team, kit and price, add front and back photos. The rest is filled in.
+- In Admin → Settings, add the two landing photos, size measurements, fees and bank details.
+- Don't set `SEED_DEMO` on the live store.
 - Download a backup from Admin → Settings often and keep it somewhere private.
 
 ## Group buys

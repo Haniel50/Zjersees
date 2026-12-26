@@ -32,6 +32,7 @@ class Settings:
         self.seed_demo = env("SEED_DEMO", "") == "1"
 
         self.size_chart = {}
+        self.badges = {}  # team slug -> uploaded badge filename
         self.policy = ""
         for key in self.PHOTOS:
             setattr(self, key, "")
@@ -40,7 +41,7 @@ class Settings:
     TEXT = ("bank_name", "bank_account_name", "bank_account_number", "contact")
     LONG = ("policy",)
     LINKS = ("instagram", "tiktok", "snapchat")
-    PHOTOS = ("photo_hero", "photo_club", "photo_national", "photo_retro", "photo_league")
+    PHOTOS = ("photo_national", "photo_club")
 
     def apply(self, saved: dict):
         """Values saved in Admin > Settings override the environment."""
@@ -49,6 +50,8 @@ class Settings:
                 setattr(self, key, int(value))
             elif key in self.TEXT + self.LINKS + self.PHOTOS + self.LONG:
                 setattr(self, key, value)
+            elif key.startswith("badge:"):
+                self.badges[key[6:]] = value
             elif key == "size_chart":
                 self.size_chart = json.loads(value)
 

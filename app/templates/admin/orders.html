@@ -1,7 +1,22 @@
-{% extends "admin/base.html" %}{% block title %}Orders{% endblock %}
+{% extends "admin/base.html" %}
 {% block content %}
-<h1>Orders</h1>
-<form class="row"><input name="q" value="{{ q }}" placeholder="Reference, name or phone" aria-label="Search orders">
-<select name="status" aria-label="Status"><option value="">All statuses</option>{% for k, v in STAGES.items() %}<option value="{{ k }}" {% if status == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select><button class="btn ghost">Filter</button></form>
-<div class="panel">{% include "admin/_table.html" %}</div>
+<div class="metrics"><div class="panel"><strong>{{ counts.todo }}</strong><span class="muted">To do</span></div><div class="panel"><strong>{{ counts.unpaid }}</strong><span class="muted">Waiting for payment</span></div><div class="panel"><strong>{{ revenue|naira }}</strong><span class="muted">Paid revenue</span></div></div>
+<nav class="seg wrapping" aria-label="Order list">{% for k, v in VIEWS.items() %}<a href="/admin?view={{ k }}" {% if k == view %}aria-current="page"{% endif %}>{{ v }} ({{ counts[k] }})</a>{% endfor %}</nav>
+<form class="search" action="/admin"><input name="q" value="{{ q }}" placeholder="Reference, name or phone" aria-label="Search orders"><button class="btn ghost">Search</button></form>
+{% for o in orders %}
+<article class="panel order">
+  <div class="between"><a href="/admin/orders/{{ o.id }}"><strong>{{ o.reference }}</strong> · {{ o.name }}</a><strong class="price">{{ o.total|naira }}</strong></div>
+  <p class="muted">{% for i in o.items %}{{ i.quantity }} × {{ i.product_name }}, {{ i.size }}{% if i.custom_name or i.custom_number %} ({{ i.custom_name }} {{ i.custom_number }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}<br>{{ o.location }} · {{ o.created_at|lagos }}</p>
+  <div class="row">
+    <span class="pill {{ 'paid' if o.payment_status == 'paid' else 'wait' }}">{{ 'Paid' if o.payment_status == 'paid' else {'online':'Korapay pending','transfer':'Transfer pending','cash':'Cash pending'}[o.payment_method] }}</span>
+    <span class="pill">{{ 'Cancelled' if o.cancelled else STAGES[o.status] }}</span>
+    <a href="{{ o.phone|wa }}" rel="noopener" target="_blank">WhatsApp</a><a href="tel:{{ o.phone }}">Call</a>
+  </div>
+  {% if not o.cancelled %}<div class="row">
+    {% if o.payment_status != 'paid' and o.payment_method != 'online' %}<form method="post" action="/admin/orders/{{ o.id }}/quick" data-confirm="Have you received {{ o.total|naira }} for {{ o.reference }}?"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="view" value="{{ view }}"><button class="btn" name="do" value="paid">Mark paid</button></form>{% endif %}
+    {% set after = 'in_production' if o.status == 'received' and not o.items|selectattr('batch_id')|list else following.get(o.status) %}
+    {% if after %}<form method="post" action="/admin/orders/{{ o.id }}/quick"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="was" value="{{ o.status }}"><button class="btn ghost" name="do" value="{{ after }}">→ {{ STAGES[after] }}</button></form>{% endif %}
+  </div>{% endif %}
+</article>
+{% else %}<p class="muted">Nothing here.</p>{% endfor %}
 {% endblock %}

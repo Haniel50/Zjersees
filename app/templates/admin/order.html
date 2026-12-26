@@ -1,9 +1,9 @@
 {% extends "admin/base.html" %}{% from "_macros.html" import items_table %}{% block title %}{{ o.reference }}{% endblock %}
 {% block content %}
-<a href="/admin/orders">← Orders</a><h1>{{ o.reference }}</h1><p class="muted">{{ o.created_at|lagos }}</p>
+<a href="/admin">← Orders</a><h1>{{ o.reference }}</h1><p class="muted">{{ o.created_at|lagos }}</p>
 <div class="split">
   <div>
-    <div class="panel"><h2>Customer</h2><p>{{ o.name }}<br><a href="tel:{{ o.phone }}">{{ o.phone }}</a>{% if o.email %}<br>{{ o.email }}{% endif %}</p>
+    <div class="panel"><h2>Customer</h2><p>{{ o.name }}<br><a href="tel:{{ o.phone }}">{{ o.phone }}</a> · <a href="{{ o.phone|wa }}" target="_blank" rel="noopener">WhatsApp</a>{% if o.email %}<br>{{ o.email }}{% endif %}</p>
       <h2>Delivery</h2><p>{{ 'Campus delivery' if o.delivery_method == 'delivery' else 'Collection' }} · {{ o.location }}{% if o.instructions %}<br><span class="muted">{{ o.instructions }}</span>{% endif %}</p></div>
     <div class="panel"><h2>Items</h2>{{ items_table(o) }}
       <h2>Payment</h2><p>{{ {'online':'Korapay','transfer':'Bank transfer','cash':'Cash'}[o.payment_method] }} · {{ o.payment_status|title }}</p>

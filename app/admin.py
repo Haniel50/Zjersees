@@ -3,12 +3,13 @@ import json
 import re
 import time
 from datetime import datetime, timedelta
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import func
 
-from . import korapay
+from . import catalogue, korapay
 from .config import settings
 from .db import (CATEGORIES, SIZES, STAGES, Batch, BatchItem, Order, OrderItem, Product, Review, Session, Write, Setting,
                  backup, now, select)
@@ -66,32 +67,11 @@ def logout(request: Request):
     return redirect("/admin/login")
 
 
-@router.get("", dependencies=guard)
-def overview(request: Request):
-    live = Order.cancelled.is_(False)
-    with Session() as s:
-        total = s.scalar(select(func.count(Order.id)).where(live))
-        pending = s.scalar(select(func.count(Order.id)).where(live, Order.status != "delivered"))
-        revenue = s.scalar(select(func.coalesce(func.sum(Order.total), 0)).where(live, Order.payment_status == "paid"))
-        products = s.scalar(select(func.count(Product.id)).where(Product.active))
-        recent = s.scalars(select(Order).order_by(Order.id.desc()).limit(6)).all()
-    with Session() as s:
-        today = (now() + timedelta(hours=1)).date()
-        days = {today - timedelta(days=n): [0, 0] for n in range(29, -1, -1)}
-        for o in s.scalars(select(Order).where(live, Order.created_at >= now() - timedelta(days=31))):
-            day = (o.created_at + timedelta(hours=1)).date()
-            if day in days:
-                days[day][0] += 1
-                days[day][1] += o.total if o.payment_status == "paid" else 0
-        active = sum(b.state == "open" for b in s.scalars(select(Batch)))
-        activity = [(o.created_at, f"Order {o.reference} received") for o in recent]
-        activity += [(r.created_at, f"Review from {r.display_name} ({r.status})")
-                     for r in s.scalars(select(Review).order_by(Review.id.desc()).limit(6))]
-    charts = [(title, [(d.strftime("%d %b"), v[i], round(100 * v[i] / (max(x[i] for x in days.values()) or 1)))
-                       for d, v in days.items()]) for i, title in enumerate(["Orders", "Paid revenue (₦)"])]
-    return render(request, "admin/overview.html", today=today, total=total, pending=pending, revenue=revenue,
-                  products=products, recent=recent, active=active, charts=charts,
-                  activity=sorted(activity, reverse=True)[:6])
+def product_or_404(s, pid):
+    p = s.get(Product, pid)
+    if not p:
+        raise HTTPException(404, "Product not found.")
+    return p
 
 
 @router.get("/products", dependencies=guard)
@@ -101,48 +81,74 @@ def products(request: Request):
     return render(request, "admin/products.html", products=items)
 
 
-def product_or_404(s, pid):
-    p = s.get(Product, pid)
-    if not p:
-        raise HTTPException(404, "Product not found.")
-    return p
+def product_form(request, p, team=""):
+    with Session() as s:
+        newest = s.scalars(select(Product).order_by(Product.id.desc())).first()
+        used = s.scalars(select(Product.team).distinct()).all()
+    own = sorted(set(used) - set(catalogue.COUNTRIES) - set(catalogue.CLUBS))
+    return render(request, "admin/product_form.html", p=p, SIZES=SIZES, KITS=catalogue.KITS,
+                  LEAGUES=catalogue.LEAGUES, countries=list(catalogue.COUNTRIES), clubs=list(catalogue.CLUBS),
+                  own=own, last=newest, team=team)
 
 
 @router.get("/products/new", dependencies=guard)
-def new_product(request: Request):
-    return render(request, "admin/product_form.html", p=None, SIZES=SIZES)
+def new_product(request: Request, team: str = ""):
+    return product_form(request, None, team[:80])
 
 
 @router.get("/products/{pid}", dependencies=guard)
 def edit_product(request: Request, pid: int):
     with Session() as s:
         p = product_or_404(s, pid)
-    return render(request, "admin/product_form.html", p=p, SIZES=SIZES)
+    return product_form(request, p)
+
+
+async def optional_image(form, key):
+    upload = form.get(key)
+    return await save_image(upload) if getattr(upload, "filename", "") else ""
+
+
+def set_setting(s, key, value):
+    row = s.get(Setting, key)
+    if row:
+        row.value = value
+    else:
+        s.add(Setting(key=key, value=value))
 
 
 async def save_product(request: Request, pid: int | None):
+    """Only team and price are required; everything else has a sensible answer."""
     form = await request.form()
     text = lambda k, n=80: str(form.get(k, "")).strip()[:n]
     price = text("price").replace(",", "")
-    sizes = [s for s in SIZES if s in form.getlist("sizes")]
-    if not (text("name") and text("team") and price.isdecimal() and int(price) > 0 and sizes):
-        raise HTTPException(400, "Name, team, a price above zero and at least one size are required.")
-    if text("category") not in CATEGORIES:
-        raise HTTPException(400, "Choose a category.")
-    uploads = [u for u in form.getlist("photos") if getattr(u, "filename", "")][:5]
-    new_images = [await save_image(u) for u in uploads]
+    team = catalogue.canonical(text("new_team") or ("" if text("team") == "__new" else text("team")))
+    sizes = [s for s in SIZES if s in form.getlist("sizes")] or SIZES
+    if not (team and price.isdecimal() and int(price) > 0):
+        raise HTTPException(400, "Choose a team and enter a price above zero.")
+    kit = text("kit") if text("kit") in catalogue.KITS else "Home"
+    category = ("national" if team in catalogue.COUNTRIES else "club" if team in catalogue.CLUBS
+                else text("category") if text("category") in CATEGORIES else "club")
+    league = text("league", 40) or (catalogue.CLUBS[team][0] if team in catalogue.CLUBS else "")
+    season = text("season", 20)
+    front, back, badge = [await optional_image(form, k) for k in ("front", "back", "team_badge")]
     with Write.begin() as s:
         p = product_or_404(s, pid) if pid else Product()
-        p.name, p.team, p.season = text("name"), text("team"), text("season", 20)
-        p.league, p.badge, p.category = text("league", 40), text("badge", 12), text("category")
-        p.description = text("description", 1500)
+        old_front, old_back = (p.front, p.back) if pid else ("", "")
+        p.name = text("name") or " ".join(x for x in (team, season, kit, "Jersey") if x)
+        p.team, p.season, p.kit, p.category, p.league = team, season, kit, category, league
+        p.badge, p.description = text("badge", 12), text("description", 1500)
         p.price, p.sizes = int(price), ",".join(sizes)
-        for flag in ("available", "active", "featured", "customisable"):
+        for flag in ("available", "active", "customisable"):
             setattr(p, flag, flag in form)
-        if new_images:
-            p.images = ",".join(new_images)
+        images = [front or old_front, back or old_back]
+        p.images = ",".join(images).rstrip(",")
         s.add(p)
-    request.session["flash"] = "Product saved."
+        if badge:
+            set_setting(s, f"badge:{catalogue.slug(team)}", badge)
+            settings.badges[catalogue.slug(team)] = badge
+    request.session["flash"] = f"Saved {p.name}."
+    if "another" in form:
+        return redirect(f"/admin/products/new?team={quote(team)}")
     return redirect("/admin/products")
 
 
@@ -156,11 +162,22 @@ async def update_product(request: Request, pid: int):
     return await save_product(request, pid)
 
 
-@router.post("/products/{pid}/toggle", dependencies=guard_post)
-def toggle_product(request: Request, pid: int):
+@router.post("/products/{pid}/quick", dependencies=guard_post)
+async def quick_product(request: Request, pid: int):
+    """One-tap changes from the list: price, stock, visibility."""
+    form = await request.form()
+    price = str(form.get("price", "")).replace(",", "").strip()
     with Write.begin() as s:
         p = product_or_404(s, pid)
-        p.active = not p.active
+        if form.get("do") == "stock":
+            p.available = not p.available
+        elif form.get("do") == "show":
+            p.active = not p.active
+        elif price.isdecimal() and int(price) > 0:
+            p.price = int(price)
+        else:
+            raise HTTPException(400, "Enter a price above zero.")
+    request.session["flash"] = f"Updated {p.name}."
     return redirect("/admin/products")
 
 
@@ -175,17 +192,48 @@ def delete_product(request: Request, pid: int):
     return redirect("/admin/products")
 
 
-@router.get("/orders", dependencies=guard)
-def orders(request: Request, q: str = "", status: str = ""):
-    query = select(Order).order_by(Order.id.desc())
+VIEWS = {"todo": "To do", "unpaid": "Waiting for payment", "done": "Delivered", "all": "All"}
+
+
+@router.get("", dependencies=guard)
+def orders(request: Request, q: str = "", view: str = "todo"):
+    view = "all" if q.strip() else view if view in VIEWS else "todo"
+    live = Order.cancelled.is_(False)
+    wanted = {"todo": [live, Order.status != "delivered"],
+              "unpaid": [live, Order.payment_status != "paid"],
+              "done": [live, Order.status == "delivered"], "all": []}
+    query = select(Order).where(*wanted[view]).order_by(Order.id.desc())
     if q.strip():
         like = f"%{q.strip()}%"
         query = query.where(Order.reference.ilike(like) | Order.name.ilike(like) | Order.phone.ilike(like))
-    if status in STAGES:
-        query = query.where(Order.status == status)
     with Session() as s:
         items = s.scalars(query.limit(200)).all()
-    return render(request, "admin/orders.html", orders=items, q=q, status=status)
+        counts = {k: s.scalar(select(func.count(Order.id)).where(*v)) for k, v in wanted.items()}
+        revenue = s.scalar(select(func.coalesce(func.sum(Order.total), 0)).where(live, Order.payment_status == "paid"))
+    stages = list(STAGES)
+    following = dict(zip(stages, stages[1:]))
+    return render(request, "admin/orders.html", orders=items, q=q, view=view, VIEWS=VIEWS, counts=counts,
+                  revenue=revenue, following=following)
+
+
+@router.get("/orders", dependencies=guard)
+def old_orders():
+    return redirect("/admin")
+
+
+@router.post("/orders/{oid}/quick", dependencies=guard_post)
+async def quick_order(request: Request, oid: int):
+    """Mark paid, or move one stage on, straight from the list."""
+    form = await request.form()
+    with Write.begin() as s:
+        o = order_or_404(s, oid)
+        if form.get("do") == "paid":
+            o.payment_status = "paid"
+        elif form.get("do") in STAGES and form.get("was") == o.status:  # a double tap moves once
+            o.status = str(form["do"])
+    request.session["flash"] = f"{o.reference} updated."
+    view = str(form.get("view", ""))
+    return redirect(f"/admin?view={view}" if view in VIEWS else "/admin")
 
 
 def order_or_404(s, oid):
@@ -287,8 +335,7 @@ async def save_batch(request: Request, bid: int | None):
         raise HTTPException(400, "Enter the opening and closing date and time.")
     if not name or closes <= opens:
         raise HTTPException(400, "Give the batch a name and a closing time after the opening time.")
-    photo = form.get("photo")
-    image = await save_image(photo) if getattr(photo, "filename", "") else ""
+    image = await optional_image(form, "photo")
     with Write.begin() as s:
         b = batch_or_404(s, bid) if bid else Batch()
         b.name, b.opens_at, b.closes_at = name, opens, closes
@@ -345,21 +392,6 @@ async def batch_stage(request: Request, bid: int):
             o.status = stage
     request.session["flash"] = f"{len(moved)} paid order(s) moved to {STAGES[stage]}."
     return redirect(f"/admin/batches/{bid}")
-
-
-# ---------- customers ----------
-@router.get("/customers", dependencies=guard)
-def customers(request: Request, q: str = ""):
-    people = {}
-    with Session() as s:
-        for o in s.scalars(select(Order).where(Order.cancelled.is_(False)).order_by(Order.id)):
-            c = people.setdefault(o.phone, {"phone": o.phone, "email": "", "orders": 0, "spent": 0})
-            c.update(name=o.name, email=o.email or c["email"], last=o.created_at)
-            c["orders"] += 1
-            c["spent"] += o.total if o.payment_status == "paid" else 0
-    needle = q.strip().lower()
-    rows = [c for c in people.values() if needle in f"{c['name']} {c['phone']} {c['email']}".lower()]
-    return render(request, "admin/customers.html", customers=sorted(rows, key=lambda c: c["last"], reverse=True), q=q)
 
 
 # ---------- reviews ----------

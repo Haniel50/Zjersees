@@ -1,4 +1,5 @@
 import os
+import re
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
@@ -7,10 +8,11 @@ from pathlib import Path
 from sqlalchemy import ForeignKey, LargeBinary, create_engine, event, func, inspect, select, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
+from . import catalogue
 from .config import settings
 
 SIZES = ["XS", "S", "M", "L", "XL", "XXL"]
-CATEGORIES = {"club": "Club Jerseys", "national": "National Teams", "retro": "Retro Jerseys"}
+CATEGORIES = {"club": "Club", "national": "Country"}
 STAGES = {
     "received": "Received",
     "batch_closed": "Batch Closed",
@@ -119,12 +121,21 @@ class Product(Base):
     active: Mapped[bool] = mapped_column(default=True)
     featured: Mapped[bool] = mapped_column(default=False)
     customisable: Mapped[bool] = mapped_column(default=True)
-    images: Mapped[str] = mapped_column(default="")  # comma-separated filenames
+    images: Mapped[str] = mapped_column(default="")  # "front,back" filenames; front may stand alone
+    kit: Mapped[str] = mapped_column(default="Home")
     created_at: Mapped[datetime] = mapped_column(default=now)
 
     @property
     def image_list(self):
         return [i for i in self.images.split(",") if i]
+
+    @property
+    def front(self):
+        return self.images.split(",")[0]
+
+    @property
+    def back(self):
+        return (self.images.split(",") + [""])[1]
 
     @property
     def size_list(self):
@@ -226,6 +237,7 @@ class OrderItem(Base):
     unit_price: Mapped[int]
     custom_fee: Mapped[int] = mapped_column(default=0)
     batch_id: Mapped[int | None] = mapped_column(default=None)
+    product_id: Mapped[int | None] = mapped_column(default=None)
 
     @property
     def line_total(self):
@@ -242,11 +254,28 @@ class Payment(Base):
     created_at: Mapped[datetime] = mapped_column(default=now)
 
 
+NEW_COLUMNS = [("order_items", "batch_id", "INTEGER"), ("order_items", "product_id", "INTEGER"),
+               ("orders", "checkout_key", "VARCHAR"), ("products", "kit", "VARCHAR NOT NULL DEFAULT 'Home'")]
+
+
 def _missing_columns():
     have = inspect(engine)
-    wanted = {"order_items": ("batch_id", "INTEGER"), "orders": ("checkout_key", "VARCHAR")}
-    return [(table, column, kind) for table, (column, kind) in wanted.items()
+    return [(table, column, kind) for table, column, kind in NEW_COLUMNS
             if have.has_table(table) and column not in [c["name"] for c in have.get_columns(table)]]
+
+
+def _tidy_products(s):
+    """Run once, when products gain a kit: sort old entries into the Country / Club structure."""
+    for p in s.scalars(select(Product)):
+        words = f"{p.name} {p.season}".lower()
+        year = re.fullmatch(r"(19|20)\d\d", p.season.strip())
+        p.kit = ("Retro" if p.category == "retro" or "retro" in words or (year and int(p.season) < 2020)
+                 else "Away" if "away" in words else "Third" if "third" in words else "Home")
+        if p.team.strip().lower() in ("", "club", "country", "nation", "national"):
+            p.team = catalogue.find_in(p.name) or p.name
+        p.team = catalogue.canonical(p.team)
+        if p.category not in CATEGORIES or p.team in catalogue.COUNTRIES:
+            p.category = "national" if p.team in catalogue.COUNTRIES else "club"
 
 
 def init_db():
@@ -255,11 +284,15 @@ def init_db():
         if _missing_columns():
             backup("before-upgrade")
     Base.metadata.create_all(engine)
-    upgrades = _missing_columns()
     with Write.begin() as s:  # all or nothing
+        connection = s.connection()
+        have = inspect(connection)  # looked at under the write lock, so two starts can't both upgrade
+        upgrades = [(t, c, k) for t, c, k in NEW_COLUMNS if c not in [x["name"] for x in have.get_columns(t)]]
         for table, column, kind in upgrades:
             s.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {kind}"))
         s.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS one_order_per_checkout ON orders (checkout_key)"))
+        if any(c == "kit" for _, c, _ in upgrades):
+            _tidy_products(s)
     with Session() as s:
         settings.apply({row.key: row.value for row in s.scalars(select(Setting))})
     if not settings.seed_demo:
@@ -269,8 +302,7 @@ def init_db():
             return
         demo = [("Real Madrid", "club", "La Liga", 80000), ("Liverpool", "club", "Premier League", 85000),
                 ("Barcelona", "club", "La Liga", 85000), ("Arsenal", "club", "Premier League", 80000),
-                ("Nigeria", "national", "", 75000), ("France", "national", "", 75000),
-                ("AC Milan Retro", "retro", "Serie A", 70000)]
-        for i, (team, cat, league, price) in enumerate(demo):
-            s.add(Product(name=f"{team} Home (sample)", team=team, season="24/25", category=cat,
-                          league=league, price=price, featured=i < 6))
+                ("Nigeria", "national", "", 75000), ("France", "national", "", 75000)]
+        for team, cat, league, price in demo:
+            s.add(Product(name=f"{team} 24/25 Home Jersey (sample)", team=team, season="24/25", category=cat,
+                          league=league, price=price))

@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% from "_macros.html" import card %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<section class="wrap">
+  {% if q is defined %}<form class="search"><input type="search" name="q" value="{{ q }}" placeholder="Team, league or season" aria-label="Search jerseys" autofocus><button class="btn">Search</button></form>
+  {% else %}<a class="back" href="/shop">← Shop</a><h1>{{ title|upper }}</h1>{% endif %}
+  {% if products %}<div class="grid">{% for p in products %}{{ card(p) }}{% endfor %}</div>
+  {% else %}<p class="muted">Nothing found.</p><a class="btn ghost" href="/shop">Browse by country or club</a>{% endif %}
+</section>
+{% endblock %}

@@ -1,12 +1,19 @@
-{% extends "admin/base.html" %}{% block title %}Products{% endblock %}
+{% extends "admin/base.html" %}{% block title %}Jerseys{% endblock %}
 {% block content %}
-<h1>Products</h1><a class="btn" href="/admin/products/new">+ Add product</a>
-<div class="panel">{% if products %}<table class="stack"><thead><tr><th>Image</th><th>Name</th><th>Team</th><th>Category</th><th>Price</th><th>Availability</th><th>Actions</th></tr></thead><tbody>
-{% for p in products %}<tr><td>{% if p.image_list %}<img class="thumb" src="/uploads/{{ p.image_list[0] }}" alt="">{% else %}<span class="muted">No photo</span>{% endif %}</td>
-<td data-l="Name">{{ p.name }}</td><td data-l="Team">{{ p.team }}</td><td data-l="Category">{{ CATEGORIES[p.category] }}</td><td data-l="Price">{{ p.price|naira }}</td>
-<td data-l="Availability">{{ 'In stock' if p.available else 'Sold out' }}{{ '' if p.active else ' · Hidden' }}</td>
-<td><div class="row"><a href="/admin/products/{{ p.id }}">Edit</a>
-<form method="post" action="/admin/products/{{ p.id }}/toggle"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link">{{ 'Hide' if p.active else 'Show' }}</button></form>
-<form method="post" action="/admin/products/{{ p.id }}/delete" data-confirm="Delete {{ p.name }}? This can't be undone."><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link bad">Delete</button></form></div></td></tr>{% endfor %}</tbody></table>
-{% else %}<p class="muted">No products yet.</p>{% endif %}</div>
+<a class="btn block" href="/admin/products/new">+ Add jersey</a>
+{% for p in products %}
+<article class="panel product-row">
+  {% if p.front %}<img class="thumb" src="/uploads/{{ p.front }}" alt="">{% else %}<span class="thumb muted">No photo</span>{% endif %}
+  <div>
+    <a href="/admin/products/{{ p.id }}"><strong>{{ p.name }}</strong></a>
+    <p class="muted">{{ p.team }} · {{ p.kit }}{{ '' if p.back else ' · no back photo' }}</p>
+    <div class="row">
+      <form method="post" action="/admin/products/{{ p.id }}/quick" class="row price-form"><input type="hidden" name="csrf" value="{{ csrf }}">₦<input name="price" value="{{ p.price }}" inputmode="numeric" aria-label="Price of {{ p.name }}"><button class="btn ghost small">Save</button></form>
+      <form method="post" action="/admin/products/{{ p.id }}/quick"><input type="hidden" name="csrf" value="{{ csrf }}"><button name="do" value="stock" class="pill {{ 'paid' if p.available else 'wait' }}" title="Tap to change">{{ 'In stock' if p.available else 'Sold out' }}</button></form>
+      <form method="post" action="/admin/products/{{ p.id }}/quick"><input type="hidden" name="csrf" value="{{ csrf }}"><button name="do" value="show" class="pill" title="Tap to change">{{ 'Visible' if p.active else 'Hidden' }}</button></form>
+      <form method="post" action="/admin/products/{{ p.id }}/delete" data-confirm="Delete {{ p.name }}? This can't be undone."><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link bad">Delete</button></form>
+    </div>
+  </div>
+</article>
+{% else %}<p class="muted">No jerseys yet.</p>{% endfor %}
 {% endblock %}
