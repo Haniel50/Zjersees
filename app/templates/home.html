@@ -6,7 +6,6 @@
   <div class="centre">
     <h1><img src="/static/img/logo-full.png" alt="Zee's Stores: Love. Quality. Style."></h1>
     <a class="btn glow" href="/shop">Shop now</a>
-    {% if batch and batch.state == 'open' %}<a class="batch-link" href="/group-buys/{{ batch.id }}">Group buy open: {{ batch.name }} →</a>{% endif %}
   </div>
   <a class="side-art right" href="/shop/clubs" aria-label="Club jerseys">{{ panel("photo_club", "9") }}</a>
 </section>

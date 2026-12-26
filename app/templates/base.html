@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0b0b">
+<meta name="theme-color" content="#000000">
 <title>{% block title %}Football jerseys{% endblock %} · Zee's Stores</title>
 <meta name="description" content="Football jerseys for Covenant University. Pick your country or club.">
 <link rel="icon" href="/static/img/crest.png">
@@ -16,7 +16,7 @@
 <header class="nav">
   <a class="brand" href="/">ZEE'S STORES</a>
   <div class="tools">
-    {% if has_batch %}<a class="pill wait" href="/group-buys">Group buy</a>{% endif %}
+    {% if has_batch and request.url.path != '/' %}<a class="pill wait" href="/group-buys">Group buy</a>{% endif %}
     <a href="/search" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></a>
     <a href="/track-order" aria-label="My orders"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></a>
     <a href="/bag" aria-label="Shopping bag"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/></svg><b id="count" {% if not bag_count %}hidden{% endif %}>{{ bag_count }}</b></a>

@@ -53,12 +53,14 @@ if (add) {
   });
 }
 
-const carousel = $('.carousel');
-if (carousel) {
-  const teams = [...carousel.querySelectorAll('.team')];
-  const thumbs = [...document.querySelectorAll('.strip a')];
+// continent and league pickers: everything is already on the page, so nothing reloads
+const sets = [...document.querySelectorAll('.panelset')].map((root) => {
+  const carousel = root.querySelector('.carousel');
+  const teams = [...root.querySelectorAll('.team')];
+  const thumbs = [...root.querySelectorAll('.strip a')];
   const n = teams.length;
   let at = Number(carousel.dataset.at);
+  const remember = () => history.replaceState(null, '', thumbs[at].href);  // Back returns to the same team
   const move = (to) => {
     at = (to + n) % n;
     teams.forEach((t, i) => {
@@ -67,8 +69,9 @@ if (carousel) {
       t.classList.toggle('prev', n > 2 && i === (at - 1 + n) % n);
     });
     thumbs.forEach((t, i) => (i === at ? t.setAttribute('aria-current', 'true') : t.removeAttribute('aria-current')));
-    thumbs[at].scrollIntoView({ block: 'nearest', inline: 'center' });
-    history.replaceState(null, '', thumbs[at].href);  // Back returns to the same team
+    const strip = root.querySelector('.strip');  // scroll only the strip, never the page
+    strip.scrollTo({ left: thumbs[at].offsetLeft - strip.clientWidth / 2 + thumbs[at].offsetWidth / 2, behavior: 'smooth' });
+    remember();
   };
   carousel.querySelectorAll('[data-step]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); move(at + Number(a.dataset.step)); }));
   thumbs.forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); move(Number(a.dataset.index)); }));
@@ -77,15 +80,30 @@ if (carousel) {
     const go = e.currentTarget.dataset.go;
     if (i !== at) move(i); else if (go) location.href = go;  // first tap selects, second opens
   }));
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowLeft') move(at - 1);
-    if (e.key === 'ArrowRight') move(at + 1);
-  });
   let x = null;
   carousel.addEventListener('touchstart', (e) => { x = e.touches[0].clientX; }, { passive: true });
   carousel.addEventListener('touchend', (e) => {
     const d = e.changedTouches[0].clientX - x;
     if (Math.abs(d) > 50) move(at + (d < 0 ? 1 : -1));
+  });
+  return { root, step: (d) => move(at + d), remember };
+});
+if (sets.length) {
+  const tabs = [...document.querySelectorAll('[data-group]')];
+  let open = Math.max(0, sets.findIndex((s) => !s.root.hidden));
+  tabs.forEach((tab, i) => tab.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (i === open) return;
+    sets[open].root.hidden = true;
+    open = i;
+    sets[open].root.hidden = false;
+    tabs.forEach((t, j) => (j === i ? t.setAttribute('aria-current', 'page') : t.removeAttribute('aria-current')));
+    tab.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+    sets[open].remember();
+  }));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') sets[open].step(-1);
+    if (e.key === 'ArrowRight') sets[open].step(1);
   });
 }
 

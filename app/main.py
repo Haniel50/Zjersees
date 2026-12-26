@@ -85,7 +85,7 @@ def robots():
 async def crashed(request: Request, exc: Exception):
     logging.error("Unhandled error on %s", request.url.path.split("/")[1], exc_info=exc)
     return HTMLResponse('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
-                        '<title>Zee\'s Stores</title><body style="background:#101010;color:#f5f5f2;font-family:sans-serif;padding:24px">'
+                        '<title>Zee\'s Stores</title><body style="background:#000;color:#f5f5f2;font-family:sans-serif;padding:24px">'
                         '<h1>Something went wrong.</h1><p>Please try again. If you were paying, check your order before paying twice.</p>'
                         '<a style="color:#d6b94b" href="/">Back to the shop</a>', 500)
 

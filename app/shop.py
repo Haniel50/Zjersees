@@ -43,9 +43,7 @@ def open_batches(s):
 
 @router.get("/")
 def home(request: Request):
-    with Session() as s:
-        batch = next(iter(open_batches(s)), None)
-    return render(request, "home.html", batch=batch)
+    return render(request, "home.html")
 
 
 @router.get("/shop")
@@ -81,9 +79,12 @@ def picker(request: Request, section: str, g: str = "", t: str = ""):
     groups += sorted({team["group"] for team in teams} - set(groups))
     preferred = "Europe" if category == "national" else "Premier League"
     group = g if g in groups else preferred if preferred in groups else groups[0]
-    shown = [team for team in teams if team["group"] == group]
-    at = next((i for i, team in enumerate(shown) if team["slug"] == t), min(1, len(shown) - 1))
-    return render(request, "picker.html", section=section, groups=groups, group=group, teams=shown, at=at)
+    panels = []
+    for name in groups:
+        shown = [team for team in teams if team["group"] == name]
+        at = next((n for n, team in enumerate(shown) if team["slug"] == t), min(1, len(shown) - 1))
+        panels.append({"name": name, "teams": shown, "at": at})
+    return render(request, "picker.html", section=section, panels=panels, group=group)
 
 
 def kit_order(p):
