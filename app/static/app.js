@@ -59,7 +59,7 @@ if (add) {
 }
 
 // continent and league pickers: everything is already on the page, so nothing reloads
-const sets = [...document.querySelectorAll('.panelset')].map((root) => {
+const picker = (root) => {
   const carousel = root.querySelector('.carousel');
   const teams = [...root.querySelectorAll('.team')];
   const thumbs = [...root.querySelectorAll('.strip a')];
@@ -92,9 +92,10 @@ const sets = [...document.querySelectorAll('.panelset')].map((root) => {
     if (Math.abs(d) > 50) move(at + (d < 0 ? 1 : -1));
   });
   return { root, step: (d) => move(at + d), remember };
-});
-if (sets.length) {
-  const tabs = [...document.querySelectorAll('[data-group]')];
+};
+const sections = [...document.querySelectorAll('.mode-panel')].map((el) => {
+  const sets = [...el.querySelectorAll('.panelset')].map(picker);
+  const tabs = [...el.querySelectorAll('[data-group]')];
   let open = Math.max(0, sets.findIndex((s) => !s.root.hidden));
   tabs.forEach((tab, i) => tab.addEventListener('click', (e) => {
     e.preventDefault();
@@ -106,9 +107,19 @@ if (sets.length) {
     tab.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
     sets[open].remember();
   }));
+  return { el, current: () => sets[open] };
+});
+if (sections.length) {
+  const modes = [...document.querySelectorAll('[data-mode]')];
+  modes.forEach((mode) => mode.addEventListener('click', (e) => {
+    e.preventDefault();
+    sections.forEach((s) => { s.el.hidden = s.el.dataset.section !== mode.dataset.mode; });
+    modes.forEach((m) => (m === mode ? m.setAttribute('aria-current', 'page') : m.removeAttribute('aria-current')));
+    sections.find((s) => !s.el.hidden).current().remember();
+  }));
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowLeft') sets[open].step(-1);
-    if (e.key === 'ArrowRight') sets[open].step(1);
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (step) sections.find((s) => !s.el.hidden).current().step(step);
   });
 }
 

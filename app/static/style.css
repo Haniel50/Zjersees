@@ -331,3 +331,13 @@ dialog{max-height:86svh;overflow:auto;background:#050505}dialog table{width:100%
 .bought button{background:none;border:0;color:var(--muted);font-size:1.2rem;min-width:36px;min-height:36px;cursor:pointer}
 
 @media(max-width:480px){.team.prev strong,.team.next strong{font-size:.7rem;letter-spacing:0;overflow-wrap:normal}}
+/* selection page */
+.mode{display:flex;justify-content:center;gap:4px;width:max-content;margin:14px auto 0;padding:4px;border:1px solid #333;border-radius:99px}
+.mode a{padding:8px 26px;border-radius:99px;text-decoration:none;text-transform:uppercase;letter-spacing:.12em;font-size:.75rem;color:var(--muted)}
+.mode a[aria-current]{background:var(--text);color:#000}
+.groups.clubs a{display:flex;flex-direction:column;align-items:center;gap:8px;letter-spacing:.08em;font-size:.68rem;white-space:nowrap}
+.groups .badge-art{width:48px}.groups .badge-art i{font-size:1rem}
+.badge-art.logo,.team.cur .badge-art.logo{background:#f4f4f4}
+.badge-art.logo img{object-fit:contain;padding:12%;box-sizing:border-box}
+.full .carousel{min-height:clamp(300px,calc(100svh - 390px),500px)}
+.strip a,.groups a{text-decoration:none}

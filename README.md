@@ -53,6 +53,10 @@ Teams show once they have a jersey. Built-in teams and flags are in `app/catalog
 The store pings itself every 10 minutes so Render's free plan does not put it to sleep and show its loading screen.
 A restart can still show it briefly. Only a paid Render plan removes it for certain.
 
+## Logos
+
+Admin → Logos takes league and club logos, many at once if the files are named after them. Upload only ones you may use.
+
 ## Lettering and social proof
 
 Customers choose one of four free fonts for name and number (not official club fonts). The home page lists recently

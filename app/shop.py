@@ -54,11 +54,6 @@ def home(request: Request):
                   ordered=ordered, reviews=reviews, league_photo=club)
 
 
-@router.get("/shop")
-def shop(request: Request):
-    return render(request, "split.html")
-
-
 SECTIONS = {"countries": ("national", catalogue.CONTINENTS), "clubs": ("club", catalogue.LEAGUES)}
 
 
@@ -86,13 +81,9 @@ def teams_for(category, products):
                                                  order.index(t["name"]) if t["name"] in order else len(order)))
 
 
-@router.get("/shop/{section}")
-def picker(request: Request, section: str, g: str = "", t: str = ""):
-    if section not in SECTIONS:
-        raise HTTPException(404, "Page not found.")
-    category, group_order = SECTIONS[section]
-    with Session() as s:
-        teams = teams_for(category, active_products(s))
+def panels_for(category, group_order, products, g, t):
+    """One section of the selection page: its leagues or continents, each with its teams."""
+    teams = teams_for(category, products)
     groups = [x for x in group_order if any(team["group"] == x for team in teams)]
     groups += sorted({team["group"] for team in teams} - set(groups))
     preferred = "Europe" if category == "national" else "Premier League"
@@ -104,8 +95,22 @@ def picker(request: Request, section: str, g: str = "", t: str = ""):
     for name in groups:
         shown = [team for team in teams if team["group"] == name]
         at = next((n for n, team in enumerate(shown) if team["slug"] == t), 0)
-        panels.append({"name": name, "teams": shown, "at": at})
-    return render(request, "picker.html", section=section, panels=panels, group=group)
+        panels.append({"name": name, "teams": shown, "at": at, "logo": catalogue.league_key(name),
+                       "initials": "".join(w[0] for w in name.split())[:3].upper() if " " in name else name[:3].upper()})
+    return {"panels": panels, "group": group}
+
+
+@router.get("/shop")
+@router.get("/shop/{section}")
+def picker(request: Request, section: str = "clubs", g: str = "", t: str = ""):
+    if section not in SECTIONS:
+        raise HTTPException(404, "Page not found.")
+    with Session() as s:
+        products = active_products(s)
+    # both sections are on the page, so the Clubs / Countries switch never reloads
+    sections = [{"key": key, **panels_for(*SECTIONS[key], products, g if key == section else "", t)}
+                for key in ("clubs", "countries")]
+    return render(request, "picker.html", section=section, sections=sections)
 
 
 def kit_order(p):

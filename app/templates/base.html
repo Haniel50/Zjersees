@@ -15,7 +15,7 @@
 <header class="nav">
   <a class="brand" href="/"><img src="/static/img/crest.png" alt="" width="34" height="34">ZEE'S STORES</a>
   <nav class="menu" aria-label="Shop">
-    {% for href, label in [('/', 'Home'), ('/shop', 'Shop'), ('/#collections', 'Collections'), ('/group-buys', 'Group Buys')] %}<a href="{{ href }}" {% if request.url.path == href %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    {% for href, label in [('/', 'Home'), ('/shop', 'Shop'), ('/#collections', 'Collections'), ('/group-buys', 'Group Buys')] %}<a href="{{ href }}" {% if request.url.path == href or (href == '/shop' and request.url.path.startswith('/shop')) %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
   </nav>
   <div class="tools">
     <a href="/search" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></a>

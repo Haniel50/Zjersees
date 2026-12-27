@@ -16,6 +16,11 @@ def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "team"
 
 
+def league_key(name: str) -> str:
+    """Where a league's uploaded logo is filed, apart from team badges."""
+    return "league-" + slug(name)
+
+
 def _svg(body):
     return f'<svg viewBox="0 0 60 60" preserveAspectRatio="xMidYMid slice" aria-hidden="true">{body}</svg>'
 

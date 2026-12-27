@@ -77,7 +77,7 @@ async def body_limit(request: Request, call_next):
     if request.method == "POST":
         path = request.url.path
         # admin upload routes check the login before reading the body
-        uploads = path.startswith(("/admin/products", "/admin/batches", "/admin/settings"))
+        uploads = path.startswith(("/admin/products", "/admin/batches", "/admin/settings", "/admin/logos"))
         limit = 45 if uploads else 9 if path.endswith("/review") else 1
         size = request.headers.get("content-length", "")
         if not size.isdecimal() or int(size) > limit * 1024 * 1024:

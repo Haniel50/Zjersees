@@ -1,9 +1,0 @@
-{% extends "base.html" %}{% from "_macros.html" import panel %}
-{% block title %}Country or club{% endblock %}{% block body %}full{% endblock %}{% block footer %}{% endblock %}
-{% block content %}
-<h1 class="sr">Choose country or club</h1>
-<section class="halves">
-  <a class="half" href="/shop/countries"><strong>COUNTRY</strong>{{ panel("photo_national", "9") }}</a>
-  <a class="half" href="/shop/clubs"><strong>CLUB</strong>{{ panel("photo_club", "9") }}</a>
-</section>
-{% endblock %}

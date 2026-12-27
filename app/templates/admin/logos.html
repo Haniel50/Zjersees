@@ -1,0 +1,10 @@
+{% extends "admin/base.html" %}{% block title %}Logos{% endblock %}
+{% block content %}<form method="post" enctype="multipart/form-data" class="panel narrow"><input type="hidden" name="csrf" value="{{ csrf }}">
+<h1>Logos</h1>
+<p class="muted">Upload only logos you have permission to use. PNG with a see-through background looks best.</p>
+<label>Add many at once. Name each file after its league or club, e.g. <em>Arsenal.png</em> or <em>Premier League.png</em>
+<input type="file" name="bulk" multiple accept="image/jpeg,image/png,image/webp"></label>
+{% for heading, rows in slots %}<details><summary>{{ heading }} ({{ rows|selectattr('0', 'in', settings.badges.keys()|list)|list|length }} added)</summary>
+{% for key, name in rows %}<label>{{ name }}<input type="file" name="logo:{{ key }}" accept="image/jpeg,image/png,image/webp"></label>
+{% if settings.badges.get(key) %}<div class="row"><img class="thumb" src="/uploads/{{ settings.badges[key] }}" alt="{{ name }} logo"><label class="check"><input type="checkbox" name="remove:{{ key }}"> Remove</label></div>{% endif %}{% endfor %}</details>{% endfor %}
+<button class="btn block">Save logos</button></form>{% endblock %}

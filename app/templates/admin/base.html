@@ -6,7 +6,7 @@
 <body class="admin">
 <header class="top">
   <nav aria-label="Admin">
-    {% for href, label in [('/admin','Orders'),('/admin/products','Jerseys'),('/admin/batches','Group buys'),('/admin/reviews','Reviews'),('/admin/settings','Settings')] %}
+    {% for href, label in [('/admin','Orders'),('/admin/products','Jerseys'),('/admin/batches','Group buys'),('/admin/reviews','Reviews'),('/admin/logos','Logos'),('/admin/settings','Settings')] %}
     <a href="{{ href }}" {% if request.url.path == href or (href != '/admin' and request.url.path.startswith(href)) or (href == '/admin' and request.url.path.startswith('/admin/orders')) %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
   </nav>
   <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link">Log out</button></form>

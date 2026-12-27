@@ -213,9 +213,24 @@ def test_homepage_photos_upload_and_remove():
     Image.new("RGB", (800, 500), "#654").save(png, "PNG")
     a.post("/admin/settings", data={"csrf": csrf}, files={"photo_national": ("h.png", png.getvalue(), "image/png"),
                                                            "photo_club": ("c.png", png.getvalue(), "image/png")})
-    assert a.get("/shop").text.count('class="cover"') == 2
+    mine = [settings.photo_national, settings.photo_club]
+    assert all(mine) and all(name in a.get("/").text for name in mine)
     a.post("/admin/settings", data={"csrf": csrf, "remove_photo_national": "on", "remove_photo_club": "on"})
-    assert 'class="cover"' not in a.get("/shop").text
+    assert not any(name in a.get("/").text for name in mine)
+
+
+def test_logos_upload_by_file_name():
+    a, csrf = admin_client()
+    png = io.BytesIO()
+    Image.new("RGBA", (200, 200), (200, 0, 0, 0)).save(png, "PNG")
+    files = [("bulk", (n, png.getvalue(), "image/png")) for n in ("Arsenal.png", "premier league.PNG", "nobody.png")]
+    page = a.post("/admin/logos", data={"csrf": csrf}, files=files).text
+    assert "Updated 2 logos" in page and "nobody.png" in page
+    shop = a.get("/shop").text
+    assert settings.badges["arsenal"] in shop and settings.badges["league-premier-league"] in shop
+    assert 'data-mode="countries"' in shop and "COUNTRY" not in shop
+    a.post("/admin/logos", data={"csrf": csrf, "remove:arsenal": "on", "remove:league-premier-league": "on"})
+    assert not settings.badges["arsenal"] and not settings.badges["league-premier-league"]
 
 
 def test_bad_numbers_do_not_crash():
@@ -452,4 +467,4 @@ def test_korapay_replaces_hand_checked_transfers(monkeypatch):
 def test_every_league_is_listed():
     page = TestClient(app).get("/shop/clubs").text
     for league in ["La Liga", "Premier League", "Serie A", "Bundesliga", "Ligue 1"]:
-        assert f">{league}</a>" in page
+        assert f"<span>{league}</span></a>" in page

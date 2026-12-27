@@ -420,6 +420,55 @@ def download_backup(request: Request):
                         headers={"Cache-Control": "no-store"})
 
 
+# ---------- logos ----------
+def logo_slots(s):
+    """Every league and club that can carry a logo, as (heading, [(key, name)])."""
+    leagues = [(catalogue.league_key(n), n) for n in catalogue.LEAGUES if n != "Other"]
+    clubs = {catalogue.slug(n): n for n in catalogue.CLUBS}
+    for p in s.scalars(select(Product).where(Product.category == "club")):
+        clubs.setdefault(catalogue.slug(p.team), p.team)
+    return [("Leagues", leagues), ("Clubs", list(clubs.items()))]
+
+
+@router.get("/logos", dependencies=guard)
+def logos_page(request: Request):
+    with Session() as s:
+        slots = logo_slots(s)
+    return render(request, "admin/logos.html", slots=slots)
+
+
+@router.post("/logos", dependencies=guard_post)
+async def save_logos(request: Request):
+    form = await request.form()
+    with Session() as s:
+        keys = {key: name for _, rows in logo_slots(s) for key, name in rows}
+    by_file = {catalogue.slug(name): key for key, name in keys.items()}
+    new, unknown = {}, []
+    for upload in form.getlist("bulk"):
+        filename = getattr(upload, "filename", "")
+        if filename:
+            key = by_file.get(catalogue.slug(filename.rsplit(".", 1)[0]))
+            if key:
+                new[key] = await save_image(upload)
+            else:
+                unknown.append(filename)
+    for key in keys:
+        upload = form.get(f"logo:{key}")
+        if getattr(upload, "filename", ""):
+            new[key] = await save_image(upload)
+        elif f"remove:{key}" in form:
+            new[key] = ""
+    with Write.begin() as s:
+        for key, value in new.items():
+            set_setting(s, f"badge:{key}", value)
+    settings.badges.update(new)
+    note = f"Updated {len(new)} logo{'s' if len(new) != 1 else ''}."
+    if unknown:
+        note += " Not matched to a league or club: " + ", ".join(unknown[:10])
+    request.session["flash"] = note
+    return redirect("/admin/logos")
+
+
 # ---------- settings ----------
 @router.get("/settings", dependencies=guard)
 def settings_page(request: Request):

@@ -1,29 +1,37 @@
 {% extends "base.html" %}{% from "_macros.html" import badge %}
-{% block title %}{{ 'Countries' if section == 'countries' else 'Clubs' }}{% endblock %}{% block body %}full{% endblock %}{% block footer %}{% endblock %}
+{% block title %}Shop{% endblock %}{% block body %}full{% endblock %}{% block footer %}{% endblock %}
 {% block content %}
-{% set m = panels|length %}
-<h1 class="sr">Choose a {{ 'country' if section == 'countries' else 'club' }}</h1>
-<nav class="groups" aria-label="{{ 'Continent' if section == 'countries' else 'League' }}">
-  {% for panel in panels %}<a href="?g={{ panel.name|urlencode }}" data-group="{{ loop.index0 }}" {% if panel.name == group %}aria-current="page"{% endif %}>{{ panel.name }}</a>{% endfor %}
+<h1 class="sr">Choose your team</h1>
+<nav class="mode" aria-label="Shop by">
+  {% for key, label in [('clubs', 'Clubs'), ('countries', 'Countries')] %}<a href="/shop/{{ key }}" data-mode="{{ key }}" {% if key == section %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
-{% for panel in panels %}{% set teams = panel.teams %}{% set n = teams|length %}{% set at = panel.at %}{% set g = panel.name|urlencode %}
-<div class="panelset" {% if panel.name != group %}hidden{% endif %}>
+{% for part in sections %}{% set base = '/shop/' ~ part.key %}
+<div class="mode-panel" data-section="{{ part.key }}" {% if part.key != section %}hidden{% endif %}>
+<nav class="groups {{ part.key }}" aria-label="{{ 'Continent' if part.key == 'countries' else 'League' }}">
+  {% for panel in part.panels %}<a href="{{ base }}?g={{ panel.name|urlencode }}" data-group="{{ loop.index0 }}" {% if panel.name == part.group %}aria-current="page"{% endif %}>
+    {%- if part.key == 'clubs' %}{% set logo = settings.badges.get(panel.logo) %}<span class="badge-art{{ ' logo' if logo }}">{% if logo %}<img src="/uploads/{{ logo }}" alt="">{% else %}<i>{{ panel.initials }}</i>{% endif %}</span>{% endif -%}
+    <span>{{ panel.name }}</span></a>{% endfor %}
+</nav>
+{% for panel in part.panels %}{% set teams = panel.teams %}{% set n = teams|length %}{% set at = panel.at %}{% set g = panel.name|urlencode %}
+<div class="panelset" {% if panel.name != part.group %}hidden{% endif %}>
   <div class="carousel" data-at="{{ at }}">
-    <a class="arrow" data-step="-1" href="?g={{ g }}&t={{ teams[(at - 1) % n].slug }}" aria-label="Previous team" {% if n < 2 %}hidden{% endif %}>‹</a>
+    <a class="arrow" data-step="-1" href="{{ base }}?g={{ g }}&t={{ teams[(at - 1) % n].slug }}" aria-label="Previous team" {% if n < 2 %}hidden{% endif %}>‹</a>
     <div class="ring">
       {% for t in teams %}
       <div class="team {{ 'cur' if loop.index0 == at else 'next' if loop.index0 == (at + 1) % n else 'prev' if loop.index0 == (at - 1) % n else '' }}">
-        <a class="pick" href="?g={{ g }}&t={{ t.slug }}" {% if t.stocked %}data-go="/shop/team/{{ t.slug }}"{% endif %}>{{ badge(t) }}<strong>{{ t.name }}</strong></a>
+        <a class="pick" href="{{ base }}?g={{ g }}&t={{ t.slug }}" {% if t.stocked %}data-go="/shop/team/{{ t.slug }}"{% endif %}>{{ badge(t) }}<strong>{{ t.name }}</strong></a>
         <span class="sub">{{ t.subtitle }}</span>
         {% if t.stocked %}<a class="btn" href="/shop/team/{{ t.slug }}">View jerseys</a>{% else %}<span class="btn soon">Coming soon</span>{% endif %}
       </div>
       {% endfor %}
     </div>
-    <a class="arrow" data-step="1" href="?g={{ g }}&t={{ teams[(at + 1) % n].slug }}" aria-label="Next team" {% if n < 2 %}hidden{% endif %}>›</a>
+    <a class="arrow" data-step="1" href="{{ base }}?g={{ g }}&t={{ teams[(at + 1) % n].slug }}" aria-label="Next team" {% if n < 2 %}hidden{% endif %}>›</a>
   </div>
   <div class="strip" aria-label="All teams">
-    {% for t in teams %}<a href="?g={{ g }}&t={{ t.slug }}" data-index="{{ loop.index0 }}" title="{{ t.name }}" aria-label="{{ t.name }}" {% if loop.index0 == at %}aria-current="true"{% endif %}>{{ badge(t) }}</a>{% endfor %}
+    {% for t in teams %}<a href="{{ base }}?g={{ g }}&t={{ t.slug }}" data-index="{{ loop.index0 }}" title="{{ t.name }}" aria-label="{{ t.name }}" {% if loop.index0 == at %}aria-current="true"{% endif %}>{{ badge(t) }}</a>{% endfor %}
   </div>
+</div>
+{% endfor %}
 </div>
 {% endfor %}
 {% endblock %}
