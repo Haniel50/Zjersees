@@ -7,16 +7,17 @@
 <title>{% block title %}Football jerseys{% endblock %} · Zee's Stores</title>
 <meta name="description" content="Football jerseys for Covenant University. Pick your country or club.">
 <link rel="icon" href="/static/img/crest.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=DM+Serif+Display&family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="preload" href="/static/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/style.css?v={{ VERSION }}">
 </head>
 <body class="{% block body %}{% endblock %}">
 <a class="skip" href="#main">Skip to content</a>
 <header class="nav">
-  <a class="brand" href="/">ZEE'S STORES</a>
+  <a class="brand" href="/"><img src="/static/img/crest.png" alt="" width="34" height="34">ZEE'S STORES</a>
+  <nav class="menu" aria-label="Shop">
+    {% for href, label in [('/', 'Home'), ('/shop', 'Shop'), ('/#collections', 'Collections'), ('/group-buys', 'Group Buys')] %}<a href="{{ href }}" {% if request.url.path == href %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
   <div class="tools">
-    {% if has_batch and request.url.path != '/' %}<a class="pill wait" href="/group-buys">Group buy</a>{% endif %}
     <a href="/search" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></a>
     <a href="/track-order" aria-label="My orders"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></a>
     <a href="/bag" aria-label="Shopping bag"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/></svg><b id="count" {% if not bag_count %}hidden{% endif %}>{{ bag_count }}</b></a>
@@ -26,11 +27,12 @@
   {% if flash %}<p class="flash wrap" role="status">{{ flash }}</p>{% endif %}
   {% block content %}{% endblock %}
 </main>
-{% block footer %}<footer class="wrap">
-  <a href="/track-order">Track order</a><a href="/policies">Terms and privacy</a>
-  {% if settings.contact %}<a href="{{ settings.contact|wa if settings.contact.startswith('0') else 'tel:' ~ settings.contact }}">Contact us</a>{% endif %}
-  {% for label, link in [('Instagram', settings.instagram), ('TikTok', settings.tiktok), ('Snapchat', settings.snapchat)] %}{% if link %}<a href="{{ link }}" rel="noopener">{{ label }}</a>{% endif %}{% endfor %}
+{% block footer %}<footer class="wrap" id="contact">
+  <nav><a href="/shop">Shop</a><a href="/#collections">Collections</a><a href="/group-buys">Group Buys</a><a href="/track-order">Track Order</a><a href="/policies">Terms and privacy</a></nav>
+  {% if settings.contact %}<p class="contact">Contact us: <a href="tel:{{ settings.contact }}">{{ settings.contact }}</a>{% if settings.contact.startswith('0') %} · <a href="{{ settings.contact|wa }}" rel="noopener" target="_blank">WhatsApp</a>{% endif %}</p>{% endif %}
+  <p>{% for label, link in [('Instagram', settings.instagram), ('TikTok', settings.tiktok), ('Snapchat', settings.snapchat)] %}{% if link %}<a href="{{ link }}" rel="noopener">{{ label }}</a> {% endif %}{% endfor %}</p>
 </footer>{% endblock %}
-<script src="/static/app.js" defer></script>
+{% if recent %}<aside class="bought" hidden>{% for r in recent %}<a href="/product/{{ r.id }}" hidden><strong>{{ r.name }}</strong><span>Ordered {{ r.ago }}</span></a>{% endfor %}<button type="button" aria-label="Close">×</button></aside>{% endif %}
+<script src="/static/app.js?v={{ VERSION }}" defer></script>
 </body>
 </html>

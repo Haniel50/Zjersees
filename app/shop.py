@@ -5,6 +5,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from . import catalogue, korapay
@@ -43,7 +44,14 @@ def open_batches(s):
 
 @router.get("/")
 def home(request: Request):
-    return render(request, "home.html")
+    with Session() as s:
+        items = active_products(s)
+        batches = open_batches(s)
+        ordered = batch_counts(s, batches)
+        reviews = s.scalars(select(Review).where(Review.status == "approved").order_by(Review.id.desc()).limit(3)).all()
+    club = next((x.front for x in items if x.category == "club" and x.front), "")
+    return render(request, "home.html", picks=[x for x in items if x.available][:8], batch=next(iter(batches), None),
+                  ordered=ordered, reviews=reviews, league_photo=club)
 
 
 @router.get("/shop")
@@ -54,18 +62,28 @@ def shop(request: Request):
 SECTIONS = {"countries": ("national", catalogue.CONTINENTS), "clubs": ("club", catalogue.LEAGUES)}
 
 
+def batch_counts(s, batches):
+    """Jerseys already paid for in each batch."""
+    ids = [b.id for b in batches]
+    rows = s.execute(select(OrderItem.batch_id, func.sum(OrderItem.quantity)).join(Order)
+                     .where(OrderItem.batch_id.in_(ids), Order.payment_status == "paid", Order.cancelled.is_(False))
+                     .group_by(OrderItem.batch_id))
+    return dict(rows.all())
+
+
 def teams_for(category, products):
-    """Teams with jerseys, grouped by continent or league. An empty store shows the catalogue instead."""
+    """Every team in the catalogue, stocked ones first, grouped later by continent or league."""
     teams = {}
     for p in products:
         if p.category == category:
             d = catalogue.describe(p.team, category, p.league)
             teams.setdefault(d["slug"], {**d, "stocked": True})
-    if not teams:
-        known = catalogue.COUNTRIES if category == "national" else catalogue.CLUBS
-        teams = {catalogue.slug(n): {**catalogue.describe(n, category), "stocked": False} for n in known}
+    known = catalogue.COUNTRIES if category == "national" else catalogue.CLUBS
+    for name in known:
+        teams.setdefault(catalogue.slug(name), {**catalogue.describe(name, category), "stocked": False})
     order = list(catalogue.COUNTRIES) + list(catalogue.CLUBS)
-    return sorted(teams.values(), key=lambda t: order.index(t["name"]) if t["name"] in order else len(order))
+    return sorted(teams.values(), key=lambda t: (not t["stocked"],
+                                                 order.index(t["name"]) if t["name"] in order else len(order)))
 
 
 @router.get("/shop/{section}")
@@ -78,11 +96,14 @@ def picker(request: Request, section: str, g: str = "", t: str = ""):
     groups = [x for x in group_order if any(team["group"] == x for team in teams)]
     groups += sorted({team["group"] for team in teams} - set(groups))
     preferred = "Europe" if category == "national" else "Premier League"
+    stocked = [team["group"] for team in teams if team["stocked"]]
+    if stocked and preferred not in stocked:
+        preferred = stocked[0]  # open on something that can be bought
     group = g if g in groups else preferred if preferred in groups else groups[0]
     panels = []
     for name in groups:
         shown = [team for team in teams if team["group"] == name]
-        at = next((n for n, team in enumerate(shown) if team["slug"] == t), min(1, len(shown) - 1))
+        at = next((n for n, team in enumerate(shown) if team["slug"] == t), 0)
         panels.append({"name": name, "teams": shown, "at": at})
     return render(request, "picker.html", section=section, panels=panels, group=group)
 
@@ -122,16 +143,18 @@ def collections():
 def group_buys(request: Request):
     with Session() as s:
         batches = open_batches(s)
-    return render(request, "group_buys.html", batches=batches)
+        ordered = batch_counts(s, batches)
+    return render(request, "group_buys.html", batches=batches, ordered=ordered)
 
 
 @router.get("/group-buys/{bid}")
 def batch_page(request: Request, bid: int):
     with Session() as s:
         b = s.get(Batch, bid)
+        ordered = batch_counts(s, [b] if b else []).get(bid, 0)
     if not b or b.state == "draft":
         raise HTTPException(404, "Batch not found.")
-    return render(request, "batch.html", b=b, items=[i for i in b.items if i.product.active])
+    return render(request, "batch.html", b=b, ordered=ordered, items=[i for i in b.items if i.product.active])
 
 
 def batch_price(s, batch_id, product_id):
@@ -195,7 +218,7 @@ def product(request: Request, pid: int):
     back = f"/shop/{'countries' if p.category == 'national' else 'clubs'}?g={quote(team['group'])}&t={team['slug']}"
     rating = round(sum(r.rating for r in reviews) / len(reviews)) if reviews else 0
     return render(request, "product.html", p=p, batch=batch, price=price, team=team, back=back,
-                  kits=sorted(kits.values(), key=kit_order), reviews=reviews[:6], count=len(reviews), rating=rating)
+                  kits=sorted(kits.values(), key=kit_order), FONTS=catalogue.FONTS, reviews=reviews[:6], count=len(reviews), rating=rating)
 
 
 @router.post("/bag/add", dependencies=[Depends(check_csrf)])
@@ -209,12 +232,15 @@ async def bag_add(request: Request):
     size = str(form.get("size", ""))
     if size not in p.size_list:
         raise HTTPException(400, "Choose a size.")
-    name, number = "", ""
+    name, number, font = "", "", ""
     if p.customisable:
         name = str(form.get("custom_name", "")).strip().upper()[:14]
         number = str(form.get("custom_number", "")).strip()
         if number and not re.fullmatch(r"\d{1,2}", number):
             raise HTTPException(400, "The jersey number must be 0 to 99.")
+        if name or number:
+            font = str(form.get("custom_font", ""))
+            font = font if font in catalogue.FONTS else "classic"
     bid = str(form.get("batch_id", ""))
     batch = int(bid) if bid.isdecimal() else None
     if batch is not None:
@@ -224,13 +250,13 @@ async def bag_add(request: Request):
     bag = request.session.get("bag", [])
     if bag and bag[0].get("batch") != batch:
         raise HTTPException(400, "Group-buy jerseys are ordered on their own. Check out or empty your bag first.")
-    line = next((i for i in bag if (i["id"], i["size"], i["name"], i["number"]) == (p.id, size, name, number)), None)
+    line = next((i for i in bag if (i["id"], i["size"], i["name"], i["number"], i.get("font", "")) == (p.id, size, name, number, font)), None)
     if line:
         line["qty"] = min(MAX_QTY, line["qty"] + 1)
     elif len(bag) >= MAX_LINES:
         raise HTTPException(400, "Your bag is full. Check out before adding more.")
     else:
-        bag.append({"id": p.id, "size": size, "name": name, "number": number, "qty": 1, "batch": batch})
+        bag.append({"id": p.id, "size": size, "name": name, "number": number, "font": font, "qty": 1, "batch": batch})
     request.session["bag"] = bag
     count = sum(i["qty"] for i in bag)
     if request.headers.get("x-fetch"):
@@ -341,7 +367,7 @@ async def place_order(request: Request):
             subtotal=sums["subtotal"], custom_total=sums["custom"], delivery_fee=fee,
             total=sums["subtotal"] + sums["custom"] + fee,
             items=[OrderItem(product_name=order_line_name(l["product"]), size=l["size"],
-                             custom_name=l["name"], custom_number=l["number"], quantity=l["qty"], product_id=l["id"],
+                             custom_name=l["name"], custom_number=l["number"], custom_font=l.get("font", ""), quantity=l["qty"], product_id=l["id"],
                              unit_price=l["price"], custom_fee=l["fee"], batch_id=l.get("batch")) for l in lines])
         s.add(order)
     remember(request, order)

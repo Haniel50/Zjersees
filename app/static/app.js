@@ -16,7 +16,7 @@ if (add) {
   const update = () => {
     let fee = 0;
     if (on) {
-      $('#custom-fields').hidden = !on.checked;
+      $('#custom-fields').hidden = $('#fonts').hidden = !on.checked;
       add.custom_name.disabled = add.custom_number.disabled = !on.checked;  // off means not sent
       const name = on.checked ? add.custom_name.value.trim().toUpperCase() : '';
       const number = on.checked ? add.custom_number.value.replace(/\D/g, '') : '';
@@ -27,6 +27,11 @@ if (add) {
     if ($('#add-total')) $('#add-total').textContent = naira(Number(add.dataset.price) + fee);
   };
   if (on) on.addEventListener('change', () => { update(); show(on.checked ? 'back' : 'front'); });
+  add.addEventListener('change', (e) => {
+    if (e.target.name !== 'custom_font') return;
+    document.querySelector('.print').setAttribute('class', 'print font-' + e.target.value);
+    show('back');
+  });
   add.addEventListener('input', (e) => { update(); if (e.target.name && e.target.name.startsWith('custom_')) show('back'); });
   const last = store('size');  // remember the shopper's size on their own phone
   const same = [...add.querySelectorAll('[name=size]')].find((r) => r.value === last);
@@ -146,4 +151,34 @@ if (clock) {
     setTimeout(tick, 1000);
   };
   tick();
+}
+
+// size guide units
+document.querySelectorAll('[data-unit]').forEach((b) => b.addEventListener('click', () => {
+  const inches = b.dataset.unit === 'in';
+  document.querySelectorAll('[data-unit]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+  document.querySelectorAll('td[data-cm]').forEach((td) => {
+    const text = td.dataset.cm;
+    td.textContent = !text ? '–' : inches ? text.replace(/cm/gi, '').replace(/\d+(\.\d+)?/g, (n) => (n / 2.54).toFixed(1)).trim() : text;
+  });
+}));
+
+// "just ordered": one real paid order at a time, until closed
+const bought = $('.bought');
+if (bought && !sessionStorage.getItem('bought-closed')) {
+  const items = [...bought.querySelectorAll('a')];
+  let i = 0;
+  const next = () => {
+    if (bought.dataset.closed || i >= items.length) { bought.hidden = true; return; }
+    items.forEach((a, k) => { a.hidden = k !== i; });
+    bought.hidden = false;
+    i += 1;
+    setTimeout(() => { bought.hidden = true; setTimeout(next, 12000); }, 6000);
+  };
+  setTimeout(next, 4000);
+  bought.querySelector('button').addEventListener('click', () => {
+    bought.dataset.closed = '1';
+    bought.hidden = true;
+    try { sessionStorage.setItem('bought-closed', '1'); } catch { /* closed for this page at least */ }
+  });
 }

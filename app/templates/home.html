@@ -1,13 +1,41 @@
-{% extends "base.html" %}{% from "_macros.html" import panel %}
-{% block body %}full{% endblock %}{% block footer %}{% endblock %}
+{% extends "base.html" %}{% from "_macros.html" import card, jersey, recent_list %}
 {% block content %}
-<section class="landing">
-  <a class="side-art left" href="/shop/countries" aria-label="Country jerseys">{{ panel("photo_national", "9") }}</a>
-  <div class="centre">
-    <h1><img src="/static/img/logo-full.png" alt="Zee's Stores: Love. Quality. Style."></h1>
-    <a class="btn glow" href="/shop">Shop now</a>
+<section class="hero">
+  <div>
+    <h1>#1 JERSEY<br><span>BRAND.</span></h1>
+    <p>QUALITY.&ensp;AFFORDABILITY.&ensp;INTENTIONALITY.</p>
+    <p class="row"><a class="btn gold" href="/shop">Shop jerseys →</a><a class="btn ghost" href="#collections">Explore collections →</a></p>
   </div>
-  <a class="side-art right" href="/shop/clubs" aria-label="Club jerseys">{{ panel("photo_club", "9") }}</a>
+  <div class="hero-art">{% set photo = settings.home_hero or settings.photo_league %}{% if photo %}<img src="/uploads/{{ photo }}" alt="A football jersey from Zee's Stores" fetchpriority="high">{% else %}<img class="logo" src="/static/img/logo-full.png" alt="Zee's Stores">{% endif %}</div>
 </section>
-<p class="legal"><a href="/policies">Terms and privacy</a></p>
+
+<section class="wrap" id="collections">
+  <div class="title"><h2>THE COLLECTION</h2><a href="/shop">Explore all →</a></div>
+  <div class="tiles">
+    {% for href, label, line, photo in [('/shop/clubs', 'CLUB JERSEYS', 'Rep your club.', settings.photo_club), ('/shop/countries', 'NATIONAL TEAMS', 'Represent your nation.', settings.photo_national),
+        ('/search?q=retro', 'RETRO JERSEYS', 'Iconic. Timeless.', settings.photo_retro), ('/shop/clubs', 'LEAGUE COLLECTIONS', 'The best leagues.', settings.photo_league or league_photo)] %}
+    <a class="tile" href="{{ href }}">{% if photo %}<img src="/uploads/{{ photo }}" alt="" loading="lazy">{% else %}{{ jersey("") }}{% endif %}<span><strong>{{ label }}</strong><small>{{ line }}</small></span></a>
+    {% endfor %}
+  </div>
+</section>
+
+{% if picks %}<section class="wrap">
+  <div class="title"><h2>THE PICKS</h2><a href="/search">View all →</a></div>
+  <div class="grid">{% for p in picks %}{{ card(p) }}{% endfor %}</div>
+</section>{% endif %}
+
+<section class="wrap group">
+  <div><h2>GET YOUR JERSEY.<br><span>GET IT TOGETHER.</span></h2><p class="muted">Join a group-buy batch with other students.</p></div>
+  {% if batch %}<div class="batch-now"><h3>{{ batch.name }} <span class="pill {{ 'wait' if batch.state == 'open' }}">{{ batch.state|title }}</span></h3>
+    <p class="muted">Closes {{ batch.closes_at|lagos }}{% if batch.delivery_estimate %}<br>Est. delivery: {{ batch.delivery_estimate }}{% endif %}</p>
+    {% if ordered.get(batch.id) %}<p><strong class="price">{{ ordered[batch.id] }}</strong> jersey{{ 's' if ordered[batch.id] != 1 }} already ordered in this batch</p>{% endif %}
+    <a class="btn" href="/group-buys/{{ batch.id }}">Explore batch →</a></div>
+  {% else %}<div class="batch-now"><p class="muted">No batch is open right now.</p><a class="btn" href="/shop">Order on your own →</a></div>{% endif %}
+  {{ recent_list(recent) }}
+</section>
+
+<section class="wrap story">
+  <div><h2>Football is more than a game.</h2><p class="muted">It's identity, history and belonging.</p></div>
+  {% if reviews %}<div>{% for r in reviews %}<figure><p class="stars" role="img" aria-label="{{ r.rating }} out of 5">{{ '★' * r.rating }}{{ '☆' * (5 - r.rating) }}</p><blockquote>{{ r.text }}</blockquote><figcaption class="muted">{{ r.display_name }}</figcaption></figure>{% endfor %}</div>{% endif %}
+</section>
 {% endblock %}

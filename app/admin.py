@@ -439,7 +439,7 @@ async def save_settings(request: Request):
         values[key] = str(form.get(key, "")).strip()[:120]
         if key in settings.LINKS and values[key] and not values[key].startswith("https://"):
             raise HTTPException(400, "Social links must start with https://")
-    chart = {size: {m: str(form.get(f"{m}_{size}", "")).strip()[:12] for m in ("chest", "length")} for size in SIZES}
+    chart = {size: {m: str(form.get(f"{m}_{size}", "")).strip()[:12] for m in ("chest", "waist", "length")} for size in SIZES}
     values["size_chart"] = json.dumps(chart)
     values["policy"] = str(form.get("policy", "")).strip()[:4000]
     for key in settings.PHOTOS:

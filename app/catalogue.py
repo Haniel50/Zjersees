@@ -7,6 +7,11 @@ CONTINENTS = ["Africa", "Europe", "South America", "North America", "Asia", "Oth
 LEAGUES = ["La Liga", "Premier League", "Serie A", "Bundesliga", "Ligue 1", "MLS", "Saudi Pro League", "Other"]
 
 
+# lettering a shopper can pick: key -> (label, font family). Free fonts, not any club's own.
+FONTS = {"classic": ("Classic", "Bebas Neue"), "bold": ("Bold", "Oswald"),
+         "block": ("Block", "Graduate"), "modern": ("Modern", "Teko")}
+
+
 def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "team"
 

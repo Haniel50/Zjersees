@@ -210,9 +210,9 @@ def test_homepage_photos_upload_and_remove():
     Image.new("RGB", (800, 500), "#654").save(png, "PNG")
     a.post("/admin/settings", data={"csrf": csrf}, files={"photo_national": ("h.png", png.getvalue(), "image/png"),
                                                            "photo_club": ("c.png", png.getvalue(), "image/png")})
-    assert a.get("/").text.count('class="cover"') == 2
+    assert a.get("/shop").text.count('class="cover"') == 2
     a.post("/admin/settings", data={"csrf": csrf, "remove_photo_national": "on", "remove_photo_club": "on"})
-    assert 'class="cover"' not in a.get("/").text
+    assert 'class="cover"' not in a.get("/shop").text
 
 
 def test_bad_numbers_do_not_crash():
@@ -416,3 +416,37 @@ def test_returning_shopper_is_not_asked_twice():
     c.post("/bag/add", data={"csrf": csrf, "product_id": 1, "size": "M"})
     assert 'value="08077777777"' in c.get("/bag").text
     assert c.get("/checkout", follow_redirects=False).headers["location"] == "/bag"
+
+
+def test_lettering_is_saved_and_shown():
+    c = TestClient(app)
+    csrf = token(c)
+    c.post("/bag/add", data={"csrf": csrf, "product_id": 1, "size": "M", "custom_name": "saka", "custom_number": "7",
+                             "custom_font": "block"})
+    assert "Block lettering" in c.get("/bag").text
+    c.post("/checkout", data={"csrf": csrf, "name": "Font Fan", "phone": "08055550001", "location": "Hall",
+                              "delivery_method": "collection", "payment_method": "cash"})
+    assert last_order().items[0].custom_font == "block"
+
+
+def test_only_paid_orders_are_shown_and_without_names():
+    buy(TestClient(app), "cash", phone="08055550002")
+    o = last_order()
+    a, csrf = admin_client()
+    a.post(f"/admin/orders/{o.id}/quick", data={"csrf": csrf, "do": "paid"})
+    page = TestClient(app).get("/").text
+    assert "Just ordered" in page and o.name not in page and o.reference not in page
+
+
+def test_korapay_replaces_hand_checked_transfers(monkeypatch):
+    monkeypatch.setattr(settings, "korapay_secret", "")
+    monkeypatch.setattr(settings, "bank_account_number", "0123456789")
+    assert "transfer" in settings.payment_methods
+    monkeypatch.setattr(settings, "korapay_secret", "sk_test")
+    assert list(settings.payment_methods) == ["online", "cash"]
+
+
+def test_every_league_is_listed():
+    page = TestClient(app).get("/shop/clubs").text
+    for league in ["La Liga", "Premier League", "Serie A", "Bundesliga", "Ligue 1"]:
+        assert f">{league}</a>" in page

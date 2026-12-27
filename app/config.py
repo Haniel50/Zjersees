@@ -41,7 +41,7 @@ class Settings:
     TEXT = ("bank_name", "bank_account_name", "bank_account_number", "contact")
     LONG = ("policy",)
     LINKS = ("instagram", "tiktok", "snapchat")
-    PHOTOS = ("photo_national", "photo_club")
+    PHOTOS = ("home_hero", "photo_club", "photo_national", "photo_retro", "photo_league")
 
     def apply(self, saved: dict):
         """Values saved in Admin > Settings override the environment."""
@@ -59,8 +59,8 @@ class Settings:
     def payment_methods(self):
         methods = {}
         if self.korapay_secret:
-            methods["online"] = "Pay online (Korapay)"
-        if self.bank_account_number:
+            methods["online"] = "Card or bank transfer (confirms itself)"
+        elif self.bank_account_number:  # checking transfers by hand is only needed without Korapay
             methods["transfer"] = "Bank transfer"
         methods["cash"] = "Cash, confirmed by an agent"
         return methods

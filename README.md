@@ -44,9 +44,19 @@ Teams show once they have a jersey. Built-in teams and flags are in `app/catalog
 ## Before launch
 
 - Admin → Jerseys → Add jersey: choose the team, kit and price, add front and back photos. The rest is filled in.
-- In Admin → Settings, add the two landing photos, size measurements, fees and bank details.
+- In Admin → Settings, add the home page and landing photos, size measurements (chest, waist, length in cm, from the supplier), fees and bank details.
 - Don't set `SEED_DEMO` on the live store.
 - Download a backup from Admin → Settings often and keep it somewhere private.
+
+## Keeping it awake
+
+The store pings itself every 10 minutes so Render's free plan does not put it to sleep and show its loading screen.
+A restart can still show it briefly. Only a paid Render plan removes it for certain.
+
+## Lettering and social proof
+
+Customers choose one of four free fonts for name and number (not official club fonts). The home page lists recently
+paid orders without names, so cancel any test orders.
 
 ## Group buys
 

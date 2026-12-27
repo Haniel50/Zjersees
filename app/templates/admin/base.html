@@ -2,8 +2,7 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>{% block title %}Orders{% endblock %} · Zee's Admin</title><link rel="icon" href="/static/img/crest.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/static/style.css"></head>
+<link rel="stylesheet" href="/static/style.css?v={{ VERSION }}"></head>
 <body class="admin">
 <header class="top">
   <nav aria-label="Admin">
@@ -13,5 +12,5 @@
   <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link">Log out</button></form>
 </header>
 <main>{% if flash %}<p class="note success" role="status">{{ flash }}</p>{% endif %}{% block content %}{% endblock %}</main>
-<script src="/static/app.js" defer></script>
+<script src="/static/app.js?v={{ VERSION }}" defer></script>
 </body></html>

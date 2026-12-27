@@ -20,11 +20,12 @@
 </a>
 {% endmacro %}
 
-{% macro batch_card(b) %}
+{% macro batch_card(b, count=0) %}
 <article class="batch">
   <span class="shot">{% if b.image %}<img src="/uploads/{{ b.image }}" alt="">{% elif b.items and b.items[0].product.front %}<img src="/uploads/{{ b.items[0].product.front }}" alt="">{% else %}{{ jersey() }}{% endif %}</span>
   <div><h3>{{ b.name }}</h3><p><span class="pill {{ 'wait' if b.state == 'open' }}">{{ b.state|title }}</span></p>
     <p class="muted">Closes {{ b.closes_at|lagos }}{% if b.delivery_estimate %}<br>Est. delivery: {{ b.delivery_estimate }}{% endif %}</p>
+    {% if count %}<p><strong class="price">{{ count }}</strong> jersey{{ 's' if count != 1 }} already ordered</p>{% endif %}
     <a class="btn" href="/group-buys/{{ b.id }}">Join this batch →</a></div>
 </article>
 {% endmacro %}
@@ -43,8 +44,12 @@
 
 {% macro items_table(o) %}
 <ul class="lines">
-{% for i in o.items %}<li><span><strong>{{ i.product_name }}</strong><br><span class="muted">Size {{ i.size }} × {{ i.quantity }}{% if i.custom_name or i.custom_number %} · {{ i.custom_name }} {{ i.custom_number }}{% endif %}</span></span><span>{{ i.line_total|naira }}</span></li>{% endfor %}
+{% for i in o.items %}<li><span><strong>{{ i.product_name }}</strong><br><span class="muted">Size {{ i.size }} × {{ i.quantity }}{% if i.custom_name or i.custom_number %} · {{ i.custom_name }} {{ i.custom_number }}{% if i.custom_font %} · {{ font_name(i.custom_font) }} lettering{% endif %}{% endif %}</span></span><span>{{ i.line_total|naira }}</span></li>{% endfor %}
 {% if o.delivery_fee %}<li><span>Delivery</span><span>{{ o.delivery_fee|naira }}</span></li>{% endif %}
 <li class="total"><span>Total</span><span>{{ o.total|naira }}</span></li>
 </ul>
+{% endmacro %}
+
+{% macro recent_list(recent) %}
+{% if recent %}<div class="recent"><h3>Just ordered</h3><ul>{% for r in recent[:4] %}<li><a href="/product/{{ r.id }}">{{ r.name }}</a><span class="muted">{{ r.ago }}</span></li>{% endfor %}</ul></div>{% endif %}
 {% endmacro %}

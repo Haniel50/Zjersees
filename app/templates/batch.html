@@ -3,4 +3,5 @@
 <p class="muted">Closes {{ b.closes_at|lagos }} (Nigerian time){% if b.delivery_estimate %} · Est. delivery: {{ b.delivery_estimate }}{% endif %}</p>
 {% if b.state == 'open' %}<p class="count" data-deadline="{{ b.closes_at|iso }}"></p>
 {% elif b.state == 'upcoming' %}<p class="note">Opens {{ b.opens_at|lagos }}.</p>{% else %}<p class="note">This batch has closed.</p>{% endif %}
+{% if ordered %}<p><strong class="price">{{ ordered }}</strong> jersey{{ 's' if ordered != 1 }} already ordered in this batch</p>{% endif %}
 <div class="grid">{% for i in items %}{{ card(i.product, i.price, '?batch=%d' % b.id if b.state == 'open' else '') }}{% endfor %}</div></section>{% endblock %}

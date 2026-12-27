@@ -13,7 +13,7 @@
     <div>
       <ul class="bag">{% for l in lines %}<li>
         <span class="shot mini">{% if l.product.front %}<img src="/uploads/{{ l.product.front }}" alt="">{% else %}{{ jersey("") }}{% endif %}</span>
-        <div><strong>{{ l.product.name }}</strong><br><span class="muted">Size {{ l.size }}{% if l.name %} · {{ l.name }}{% endif %}{% if l.number %} · No. {{ l.number }}{% endif %}{% if l.batch %} · Group buy{% endif %}</span>
+        <div><strong>{{ l.product.name }}</strong><br><span class="muted">Size {{ l.size }}{% if l.name %} · {{ l.name }}{% endif %}{% if l.number %} · No. {{ l.number }}{% endif %}{% if l.font %} · {{ font_name(l.font) }} lettering{% endif %}{% if l.batch %} · Group buy{% endif %}</span>
           <form method="post" action="/bag/update" class="stepper"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="index" value="{{ loop.index0 }}">
             <button name="qty" value="{{ l.qty - 1 }}" aria-label="{{ 'Remove' if l.qty == 1 else 'One fewer' }}">{{ '✕' if l.qty == 1 else '−' }}</button><span>{{ l.qty }}</span><button name="qty" value="{{ l.qty + 1 }}" aria-label="One more" {% if l.qty >= 10 %}disabled{% endif %}>+</button></form></div>
         <span class="price">{{ l.total|naira }}</span></li>{% endfor %}</ul>

@@ -233,6 +233,7 @@ class OrderItem(Base):
     size: Mapped[str]
     custom_name: Mapped[str] = mapped_column(default="")
     custom_number: Mapped[str] = mapped_column(default="")
+    custom_font: Mapped[str] = mapped_column(default="")
     quantity: Mapped[int]
     unit_price: Mapped[int]
     custom_fee: Mapped[int] = mapped_column(default=0)
@@ -255,7 +256,7 @@ class Payment(Base):
 
 
 NEW_COLUMNS = [("order_items", "batch_id", "INTEGER"), ("order_items", "product_id", "INTEGER"),
-               ("orders", "checkout_key", "VARCHAR"), ("products", "kit", "VARCHAR NOT NULL DEFAULT 'Home'")]
+               ("orders", "checkout_key", "VARCHAR"), ("order_items", "custom_font", "VARCHAR NOT NULL DEFAULT ''"), ("products", "kit", "VARCHAR NOT NULL DEFAULT 'Home'")]
 
 
 def _missing_columns():

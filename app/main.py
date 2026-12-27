@@ -1,10 +1,13 @@
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
+import httpx
 from sqlalchemy.exc import DataError, OperationalError
 from starlette.exceptions import HTTPException
 from starlette.middleware.sessions import SessionMiddleware
@@ -31,16 +34,32 @@ async def keep_backing_up():
         await asyncio.sleep(BACKUP_EVERY)
 
 
+async def stay_awake(url):
+    """A free Render service sleeps after 15 quiet minutes and greets the next visitor with a loading screen.
+    Visiting our own public address keeps it up. /healthz never touches the database."""
+    async with httpx.AsyncClient(timeout=30) as client:
+        while True:
+            await asyncio.sleep(10 * 60)
+            try:
+                await client.get(url + "/healthz")
+            except httpx.HTTPError:
+                logging.warning("Keep-awake request failed")
+
+
 @asynccontextmanager
 async def lifespan(app):
-    # on Postgres the host's disk is temporary, so copies kept there would be pointless
-    task = None if POSTGRES else asyncio.create_task(keep_backing_up())
+    tasks = []
+    if not POSTGRES:  # on Postgres the host's disk is temporary, so copies kept there would be pointless
+        tasks.append(asyncio.create_task(keep_backing_up()))
+    if os.environ.get("RENDER_EXTERNAL_URL"):
+        tasks.append(asyncio.create_task(stay_awake(os.environ["RENDER_EXTERNAL_URL"])))
     yield
-    if task:
+    for task in tasks:
         task.cancel()
 
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+app.add_middleware(GZipMiddleware, minimum_size=600)
 app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, same_site="lax",
                    https_only=settings.base_url.startswith("https"))
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
@@ -49,7 +68,7 @@ app.include_router(admin.router)
 
 
 CSP = ("default-src 'self'; script-src 'self'; img-src 'self' data:; "
-       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+       "style-src 'self' 'unsafe-inline'; font-src 'self'; "
        "frame-ancestors 'none'; base-uri 'self'; object-src 'none'")
 
 
@@ -99,6 +118,9 @@ async def headers(request: Request, call_next):
     response.headers["Content-Security-Policy"] = CSP
     if settings.base_url.startswith("https"):
         response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    if request.url.path.startswith("/static"):
+        fixed = request.url.query or request.url.path.startswith("/static/fonts")
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if fixed else "public, max-age=3600"
     if request.url.path.startswith(("/admin", "/order", "/track-order", "/checkout")):
         response.headers["Cache-Control"] = "no-store"
     return response

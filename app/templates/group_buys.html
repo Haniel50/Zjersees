@@ -1,3 +1,3 @@
 {% extends "base.html" %}{% from "_macros.html" import batch_card %}{% block title %}Group buys{% endblock %}
 {% block content %}<section class="wrap"><h1>THE GROUP BUY.</h1><p class="muted">Better together. Get your favourite jerseys through our organised group-buy batches.</p>
-{% for b in batches %}{{ batch_card(b) }}{% else %}<p>No batch is open right now.</p><a class="btn" href="/shop">Shop jerseys</a>{% endfor %}</section>{% endblock %}
+{% for b in batches %}{{ batch_card(b, ordered.get(b.id, 0)) }}{% else %}<p>No batch is open right now.</p><a class="btn" href="/shop">Shop jerseys</a>{% endfor %}{% from "_macros.html" import recent_list %}{{ recent_list(recent) }}</section>{% endblock %}
