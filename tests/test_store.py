@@ -193,6 +193,9 @@ def test_review_needs_delivery_and_approval():
 
 def test_settings_customers_and_new_pages():
     a, csrf = admin_client()
+    a.post("/admin/settings", data={"csrf": csrf, "telegram": "@zeestores", "snapchat": "zees", "instagram": ""})
+    home = a.get("/").text
+    assert 'href="https://t.me/zeestores"' in home and 'href="https://www.snapchat.com/add/zees"' in home
     bad = a.post("/admin/settings", data={"csrf": csrf, "instagram": "javascript:alert(1)"})
     assert bad.status_code == 400
     a.post("/admin/settings", data={"csrf": csrf, "delivery_fee": "700", "custom_fee": "2000",

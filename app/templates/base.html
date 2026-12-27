@@ -29,8 +29,10 @@
 </main>
 {% block footer %}<footer class="wrap" id="contact">
   <nav><a href="/shop">Shop</a><a href="/#collections">Collections</a><a href="/group-buys">Group Buys</a><a href="/track-order">Track Order</a><a href="/policies">Terms and privacy</a></nav>
-  {% if settings.contact %}<p class="contact">Contact us: <a href="tel:{{ settings.contact }}">{{ settings.contact }}</a>{% if settings.contact.startswith('0') %} · <a href="{{ settings.contact|wa }}" rel="noopener" target="_blank">WhatsApp</a>{% endif %}</p>{% endif %}
-  <p>{% for label, link in [('Instagram', settings.instagram), ('TikTok', settings.tiktok), ('Snapchat', settings.snapchat)] %}{% if link %}<a href="{{ link }}" rel="noopener">{{ label }}</a> {% endif %}{% endfor %}</p>
+  {% set socials = [('Instagram', settings.instagram), ('Snapchat', settings.snapchat), ('Telegram', settings.telegram), ('TikTok', settings.tiktok)]|selectattr('1')|list %}
+  {% if socials or settings.contact %}<p class="contact">Contact us:
+    {% for label, link in socials %}<a href="{{ link }}" rel="noopener" target="_blank">{{ label }}</a>{% if not loop.last or settings.contact %} · {% endif %}{% endfor %}
+    {% if settings.contact %}<a href="tel:{{ settings.contact }}">{{ settings.contact }}</a>{% if settings.contact.startswith('0') %} · <a href="{{ settings.contact|wa }}" rel="noopener" target="_blank">WhatsApp</a>{% endif %}{% endif %}</p>{% endif %}
 </footer>{% endblock %}
 {% if recent %}<aside class="bought" hidden>{% for r in recent %}<a href="/product/{{ r.id }}" hidden><strong>{{ r.name }}</strong><span>Ordered {{ r.ago }}</span></a>{% endfor %}<button type="button" aria-label="Close">×</button></aside>{% endif %}
 <script src="/static/app.js?v={{ VERSION }}" defer></script>

@@ -2,7 +2,7 @@
 {% macro inputs(rows) %}{% for key, label in rows %}<label>{{ label }}<input name="{{ key }}" value="{{ settings[key] }}"></label>{% endfor %}{% endmacro %}
 {% block content %}<form method="post" enctype="multipart/form-data" class="panel narrow"><input type="hidden" name="csrf" value="{{ csrf }}">
 <details open><summary>Fees and bank</summary>{{ inputs([('delivery_fee','Campus delivery fee (₦)'),('custom_fee','Name and number fee (₦)'),('bank_name','Bank name'),('bank_account_name','Account name'),('bank_account_number','Account number')]) }}</details>
-<details><summary>Contact and socials</summary>{{ inputs([('contact','WhatsApp number'),('instagram','Instagram link'),('tiktok','TikTok link'),('snapchat','Snapchat link')]) }}</details>
+<details><summary>Contact and socials</summary>{{ inputs([('instagram','Instagram username or link'),('snapchat','Snapchat username or link'),('telegram','Telegram username or link'),('tiktok','TikTok username or link'),('contact','Phone / WhatsApp number (leave empty to hide)')]) }}</details>
 <details><summary>Home page photos</summary><p class="muted">Use photos you took or have permission to use. Your own jersey shots work best. No screenshots from social media.</p>
 {% for key, label in [('home_hero','Main photo at the top'),('photo_club','Club jerseys tile'),('photo_national','National teams tile'),('photo_retro','Retro tile'),('photo_league','League tile')] %}<label>{{ label }}<input type="file" name="{{ key }}" accept="image/jpeg,image/png,image/webp"></label>
 {% if settings[key] %}<div class="row"><img class="thumb" src="/uploads/{{ settings[key] }}" alt="Current {{ label }}"><label class="check"><input type="checkbox" name="remove_{{ key }}"> Remove</label></div>{% endif %}{% endfor %}</details>

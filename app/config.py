@@ -28,6 +28,7 @@ class Settings:
         self.instagram = env("INSTAGRAM_URL", "")
         self.tiktok = env("TIKTOK_URL", "")
         self.snapchat = env("SNAPCHAT_URL", "")
+        self.telegram = env("TELEGRAM_URL", "")
         self.contact = env("CONTACT_PHONE", "")
         self.seed_demo = env("SEED_DEMO", "") == "1"
 
@@ -40,7 +41,9 @@ class Settings:
     MONEY = ("delivery_fee", "custom_fee")
     TEXT = ("bank_name", "bank_account_name", "bank_account_number", "contact")
     LONG = ("policy",)
-    LINKS = ("instagram", "tiktok", "snapchat")
+    LINKS = ("instagram", "snapchat", "telegram", "tiktok")
+    PROFILE = {"instagram": "https://instagram.com/", "snapchat": "https://www.snapchat.com/add/",
+               "telegram": "https://t.me/", "tiktok": "https://www.tiktok.com/@"}
     PHOTOS = ("home_hero", "photo_club", "photo_national", "photo_retro", "photo_league")
 
     def apply(self, saved: dict):
