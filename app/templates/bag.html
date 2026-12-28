@@ -25,7 +25,8 @@
       {{ field("phone", "Phone (WhatsApp)", "tel", "tel") }}
       <div class="seg wide">{% for k, v in [('delivery','Deliver to my hall'), ('collection','I will collect')] %}
         <label><input type="radio" name="delivery_method" value="{{ k }}" data-fee="{{ settings.delivery_fee if k == 'delivery' else 0 }}" {% if form.get('delivery_method', 'delivery') == k %}checked{% endif %}><span>{{ v }}</span></label>{% endfor %}</div>
-      {{ field("location", "Hall or collection point", auto="address-line1") }}
+      {% if settings.places %}<label>Hall or collection point<input name="location" value="{{ form.get('location', '') }}" required data-pick="{% for x in settings.places.splitlines() %}{{ x|replace(';', ',')|replace('|', '/') }};{% endfor %}"></label>
+      {% if errors.get('location') %}<p class="bad">⚠ {{ errors.location }}</p>{% endif %}{% else %}{{ field("location", "Hall or collection point", auto="address-line1") }}{% endif %}
       <fieldset><legend>Payment</legend>
         {% for k, v in settings.payment_methods.items() %}<label class="option"><input type="radio" name="payment_method" value="{{ k }}" required {% if form.get('payment_method') == k or (loop.first and form.get('payment_method') not in settings.payment_methods) %}checked{% endif %}> {{ v }}</label>{% endfor %}
         {% if errors.get('payment_method') %}<p class="bad">⚠ {{ errors.payment_method }}</p>{% endif %}</fieldset>

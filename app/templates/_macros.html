@@ -3,7 +3,7 @@
 {% endmacro %}
 
 {% macro badge(t) %}
-<span class="badge-art{{ ' logo' if settings.badges.get(t.slug) }}"{% if not t.flag and not settings.badges.get(t.slug) %} style="background:{{ t.colours[0] }};color:{{ t.colours[1] }}"{% endif %}>{% if settings.badges.get(t.slug) %}<img src="/uploads/{{ settings.badges[t.slug] }}" alt="">{% elif t.flag %}{{ t.flag|safe }}{% else %}<i>{{ t.initials }}</i>{% endif %}</span>
+{% set logo = settings.badges.get(t.slug) %}{% if logo %}<span class="badge-art logo"><img src="/uploads/{{ logo }}" alt=""></span>{% elif t.flag %}<span class="badge-art">{{ t.flag|safe }}</span>{% elif t.kit %}<span class="badge-art kit">{{ t.kit|safe }}</span>{% else %}<span class="badge-art"><i>{{ t.initials }}</i></span>{% endif %}
 {% endmacro %}
 
 {% macro card(p, price=None, suffix="") %}

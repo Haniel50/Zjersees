@@ -7,10 +7,12 @@
 <form method="post" enctype="multipart/form-data" class="panel narrow"><input type="hidden" name="csrf" value="{{ csrf }}">
   <label>Batch name<input name="name" value="{{ b.name if b else '' }}" required></label>
   <label>Opens (Nigerian time)<input type="datetime-local" name="opens_at" value="{{ b.opens_at|local_input if b else '' }}" required></label>
+  <label>Open for<select id="length"><option value="">Choose to set the closing time…</option><option value="3">3 days</option><option value="7">1 week</option><option value="14">2 weeks</option><option value="21">3 weeks</option><option value="30">1 month</option></select></label>
   <label>Closes (Nigerian time)<input type="datetime-local" name="closes_at" value="{{ b.closes_at|local_input if b else '' }}" required></label>
-  <label>Estimated delivery<input name="delivery_estimate" value="{{ b.delivery_estimate if b else '' }}" placeholder="e.g. mid-February"></label>
+  <label>Estimated delivery<input name="delivery_estimate" value="{{ b.delivery_estimate if b else '' }}" placeholder="e.g. mid-February" data-pick="|Not set;1–2 weeks after closing;2–3 weeks after closing;3–4 weeks after closing;4–6 weeks after closing"></label>
   <label>Batch image (optional)<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
-  <fieldset><legend>Jerseys and batch prices</legend>{% for p in products %}<div class="pair"><label class="check"><input type="checkbox" name="products" value="{{ p.id }}" {% if p.id in prices %}checked{% endif %}> {{ p.name }} <span class="muted">({{ p.price|naira }})</span></label>
-    <input name="price_{{ p.id }}" inputmode="numeric" value="{{ prices.get(p.id, '') }}" placeholder="Price" aria-label="Batch price for {{ p.name }}"></div>{% else %}<p>Add products first.</p>{% endfor %}</fieldset>
+  <fieldset><legend>Jerseys and batch prices</legend><label class="check"><input type="checkbox" id="pick-all"> Select all</label>
+    <label>Group price for all<select id="discount"><option value="">Normal price</option>{% for n in [500, 1000, 1500, 2000, 3000] %}<option value="{{ n }}">{{ n|naira }} off</option>{% endfor %}</select></label>{% for p in products %}<div class="pair"><label class="check"><input type="checkbox" name="products" value="{{ p.id }}" {% if p.id in prices %}checked{% endif %}> {{ p.name }} <span class="muted">({{ p.price|naira }})</span></label>
+    <input name="price_{{ p.id }}" inputmode="numeric" value="{{ prices.get(p.id, '') }}" placeholder="Price" data-normal="{{ p.price }}" aria-label="Batch price for {{ p.name }}"></div>{% else %}<p>Add products first.</p>{% endfor %}</fieldset>
   <button class="btn block">Save batch</button></form>
 {% if b %}<div class="panel"><h2>Orders in this batch</h2>{% include "admin/_table.html" %}</div>{% endif %}{% endblock %}

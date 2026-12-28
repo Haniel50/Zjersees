@@ -1,8 +1,12 @@
 {% extends "admin/base.html" %}{% block title %}Settings{% endblock %}
 {% macro inputs(rows) %}{% for key, label in rows %}<label>{{ label }}<input name="{{ key }}" value="{{ settings[key] }}"></label>{% endfor %}{% endmacro %}
+{% macro money(key, label, amounts) %}<label>{{ label }}<input name="{{ key }}" inputmode="numeric" value="{{ settings[key] }}" data-pick="0|Free;{% for n in amounts %}{{ n }}|{{ n|naira }};{% endfor %}"></label>{% endmacro %}
 {% block content %}<form method="post" enctype="multipart/form-data" class="panel narrow"><input type="hidden" name="csrf" value="{{ csrf }}">
-<details open><summary>Fees and bank</summary>{{ inputs([('delivery_fee','Campus delivery fee (₦)'),('custom_fee','Name and number fee (₦)'),('bank_name','Bank name'),('bank_account_name','Account name'),('bank_account_number','Account number')]) }}</details>
+<details open><summary>Fees and bank</summary>{{ money('delivery_fee', 'Campus delivery fee', [200, 300, 500, 700, 1000, 1500, 2000]) }}{{ money('custom_fee', 'Name and number fee', [1000, 1500, 2000, 2500, 3000, 3500, 4000, 5000]) }}
+<label>Bank<input name="bank_name" value="{{ settings.bank_name }}" data-pick="|Not set;Access Bank;Fidelity Bank;First Bank;FCMB;GTBank;Kuda;Moniepoint;OPay;PalmPay;Stanbic IBTC;Sterling Bank;UBA;Union Bank;Wema Bank;Zenith Bank"></label>
+{{ inputs([('bank_account_name','Account name'),('bank_account_number','Account number')]) }}</details>
 <details><summary>Contact and socials</summary>{{ inputs([('instagram','Instagram username or link'),('snapchat','Snapchat username or link'),('telegram','Telegram username or link'),('tiktok','TikTok username or link'),('contact','Phone / WhatsApp number (leave empty to hide)')]) }}</details>
+<details><summary>Delivery halls and pickup points</summary><label>One per line. Customers choose from this list instead of typing.<textarea name="places" rows="8" maxlength="2000">{{ settings.places }}</textarea></label></details>
 <details><summary>Home page photos</summary><p class="muted">Use photos you took or have permission to use. Your own jersey shots work best. No screenshots from social media.</p>
 {% for key, label in [('home_hero','Main photo at the top'),('photo_club','Club jerseys tile'),('photo_national','National teams tile'),('photo_retro','Retro tile'),('photo_league','League tile')] %}<label>{{ label }}<input type="file" name="{{ key }}" accept="image/jpeg,image/png,image/webp"></label>
 {% if settings[key] %}<div class="row"><img class="thumb" src="/uploads/{{ settings[key] }}" alt="Current {{ label }}"><label class="check"><input type="checkbox" name="remove_{{ key }}"> Remove</label></div>{% endif %}{% endfor %}</details>

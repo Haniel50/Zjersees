@@ -193,3 +193,61 @@ if (bought && !sessionStorage.getItem('bought-closed')) {
     try { sessionStorage.setItem('bought-closed', '1'); } catch { /* closed for this page at least */ }
   });
 }
+
+// dropdown in front of a text box: pick a common answer, or "Other" to type one
+document.querySelectorAll('input[data-pick]').forEach((input) => {
+  const select = document.createElement('select');
+  select.setAttribute('aria-label', input.closest('label')?.firstChild?.textContent.trim() || input.name);
+  const add = (value, label) => select.add(new Option(label, value));
+  input.dataset.pick.split(';').filter(Boolean).forEach((item) => { const [v, l] = item.split('|'); add(v, l ?? v); });
+  const values = [...select.options].map((o) => o.value);
+  if (input.value && !values.includes(input.value)) add(input.value, input.value);
+  if (!input.value && input.required) select.insertBefore(new Option('Choose…', ''), select.firstChild);
+  add('__other', 'Other…');
+  select.value = input.value;
+  select.required = input.required;
+  input.hidden = true;
+  input.required = false;
+  input.before(select);
+  select.addEventListener('change', () => {
+    const other = select.value === '__other';
+    input.hidden = !other;
+    input.required = other && select.required;
+    input.value = other ? '' : select.value;
+    if (other) input.focus();
+  });
+});
+
+document.querySelectorAll('[data-jump]').forEach((s) => s.addEventListener('change', () => { if (s.value) location.href = s.value; }));
+
+// show the chosen photo straight away
+document.querySelectorAll('.admin input[type=file]:not([multiple])').forEach((f) => f.addEventListener('change', () => {
+  let img = f.nextElementSibling;
+  if (!img?.matches('img.preview')) { img = document.createElement('img'); img.className = 'thumb preview'; img.alt = 'Chosen photo'; f.after(img); }
+  if (f.files[0]) img.src = URL.createObjectURL(f.files[0]);
+}));
+
+// ready-made customer messages
+const ready = $('#ready');
+if (ready) ready.addEventListener('change', () => { if (ready.value) ready.form.public_update.value = ready.value; });
+
+// group buy: choose how long it stays open
+const length = $('#length');
+if (length) {
+  const form = length.form;
+  const stamp = (d) => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  const nigeria = () => new Date(Date.now() + (new Date().getTimezoneOffset() + 60) * 60000);
+  length.addEventListener('change', () => {
+    if (!length.value) return;
+    if (!form.opens_at.value) form.opens_at.value = stamp(nigeria());
+    const end = new Date(form.opens_at.value);
+    end.setDate(end.getDate() + Number(length.value));
+    form.closes_at.value = stamp(end);
+  });
+}
+const all = $('#pick-all');
+if (all) all.addEventListener('change', () => document.querySelectorAll('[name=products]').forEach((b) => { b.checked = all.checked; }));
+const off = $('#discount');
+if (off) off.addEventListener('change', () => document.querySelectorAll('input[data-normal]').forEach((i) => {
+  i.value = off.value === '' ? '' : Math.max(1, Number(i.dataset.normal) - Number(off.value));
+}));

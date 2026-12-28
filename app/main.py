@@ -67,7 +67,7 @@ app.include_router(shop.router)
 app.include_router(admin.router)
 
 
-CSP = ("default-src 'self'; script-src 'self'; img-src 'self' data:; "
+CSP = ("default-src 'self'; script-src 'self'; img-src 'self' data: blob:; "
        "style-src 'self' 'unsafe-inline'; font-src 'self'; "
        "frame-ancestors 'none'; base-uri 'self'; object-src 'none'")
 

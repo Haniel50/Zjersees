@@ -493,6 +493,7 @@ async def save_settings(request: Request):
     chart = {size: {m: str(form.get(f"{m}_{size}", "")).strip()[:12] for m in ("chest", "waist", "length")} for size in SIZES}
     values["size_chart"] = json.dumps(chart)
     values["policy"] = str(form.get("policy", "")).strip()[:4000]
+    values["places"] = "\n".join(x.strip()[:80] for x in str(form.get("places", "")).splitlines() if x.strip())[:2000]
     for key in settings.PHOTOS:
         photo = form.get(key)
         if getattr(photo, "filename", ""):

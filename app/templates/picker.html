@@ -5,11 +5,14 @@
 <nav class="mode" aria-label="Shop by">
   {% for key, label in [('clubs', 'Clubs'), ('countries', 'Countries')] %}<a href="/shop/{{ key }}" data-mode="{{ key }}" {% if key == section %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
+<select class="finder" data-jump aria-label="Find a team"><option value="">Find your team…</option>
+  {% for part in sections %}{% for panel in part.panels %}<optgroup label="{{ panel.name }}">{% for t in panel.teams %}<option value="/shop/team/{{ t.slug }}" {% if not t.stocked %}disabled{% endif %}>{{ t.name }}{% if not t.stocked %} (coming soon){% endif %}</option>{% endfor %}</optgroup>{% endfor %}{% endfor %}
+</select>
 {% for part in sections %}{% set base = '/shop/' ~ part.key %}
 <div class="mode-panel" data-section="{{ part.key }}" {% if part.key != section %}hidden{% endif %}>
 <nav class="groups {{ part.key }}" aria-label="{{ 'Continent' if part.key == 'countries' else 'League' }}">
   {% for panel in part.panels %}<a href="{{ base }}?g={{ panel.name|urlencode }}" data-group="{{ loop.index0 }}" {% if panel.name == part.group %}aria-current="page"{% endif %}>
-    {%- if part.key == 'clubs' %}{% set logo = settings.badges.get(panel.logo) %}<span class="badge-art{{ ' logo' if logo }}">{% if logo %}<img src="/uploads/{{ logo }}" alt="">{% else %}<i>{{ panel.initials }}</i>{% endif %}</span>{% endif -%}
+    {%- if part.key == 'clubs' %}{% set logo = settings.badges.get(panel.logo) %}<span class="badge-art{{ ' logo' if logo }}">{% if logo %}<img src="/uploads/{{ logo }}" alt="">{% elif panel.flag %}{{ panel.flag|safe }}{% else %}<i>{{ panel.initials }}</i>{% endif %}</span>{% endif -%}
     <span>{{ panel.name }}</span></a>{% endfor %}
 </nav>
 {% for panel in part.panels %}{% set teams = panel.teams %}{% set n = teams|length %}{% set at = panel.at %}{% set g = panel.name|urlencode %}

@@ -57,6 +57,10 @@ A restart can still show it briefly. Only a paid Render plan removes it for cert
 
 Admin → Logos takes league and club logos, many at once if the files are named after them. Upload only ones you may use.
 
+## Delivery halls
+
+Admin → Settings → Delivery halls and pickup points turns the checkout box into a dropdown.
+
 ## Lettering and social proof
 
 Customers choose one of four free fonts for name and number (not official club fonts). The home page lists recently

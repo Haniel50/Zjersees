@@ -1,4 +1,4 @@
-"""Teams the pickers know about. Flags are simple drawings; club badges are colours and initials,
+"""Teams the pickers know about. Flags are simple drawings; club icons are plain shirts in team colours,
 never crests (those are trademarks; admin may upload one they have permission to use)."""
 import re
 
@@ -124,6 +124,35 @@ def find_in(text: str) -> str:
                  if re.search(rf"\b{re.escape(n.lower())}\b", low)), "")
 
 
+# club: (body, sleeves, stripes or "", collar)
+SHIRTS = {
+    "Real Madrid": ("#f4f4f4", "#f4f4f4", "", "#00529f"), "Barcelona": ("#004d98", "#004d98", "#a50044", "#edbb00"),
+    "Atletico Madrid": ("#f4f4f4", "#cb3524", "#cb3524", "#1d2f6f"), "Arsenal": ("#db0007", "#ffffff", "", "#ffffff"),
+    "Aston Villa": ("#670e36", "#95bfe5", "", "#95bfe5"), "Chelsea": ("#034694", "#034694", "", "#ffffff"),
+    "Liverpool": ("#c8102e", "#c8102e", "", "#ffffff"), "Manchester City": ("#6cabdd", "#6cabdd", "", "#ffffff"),
+    "Manchester United": ("#da291c", "#da291c", "", "#111111"), "Tottenham": ("#f4f4f4", "#f4f4f4", "", "#132257"),
+    "Newcastle": ("#f4f4f4", "#111111", "#111111", "#111111"), "AC Milan": ("#111111", "#111111", "#fb090b", "#ffffff"),
+    "Inter Milan": ("#111111", "#111111", "#0068a8", "#ffffff"), "Juventus": ("#f4f4f4", "#111111", "#111111", "#111111"),
+    "Napoli": ("#12a0d7", "#12a0d7", "", "#ffffff"), "Roma": ("#8e1f2f", "#8e1f2f", "", "#f0bc42"),
+    "Bayern Munich": ("#dc052d", "#dc052d", "", "#ffffff"), "Borussia Dortmund": ("#fde100", "#111111", "", "#111111"),
+    "Paris Saint-Germain": ("#004170", "#004170", "", "#da291c"), "Marseille": ("#f4f4f4", "#f4f4f4", "", "#2faee0"),
+    "Inter Miami": ("#f7b5cd", "#f7b5cd", "", "#111111"), "Al Nassr": ("#ffe100", "#003b7a", "", "#003b7a"),
+}
+
+
+def shirt(body: str, sleeves: str, stripes: str = "", collar: str = "#fff") -> str:
+    bars = "".join(f'<rect x="{x}" y="10" width="8" height="84" fill="{stripes}"/>' for x in (32, 46, 60)) if stripes else ""
+    return ('<svg viewBox="0 0 100 100" aria-hidden="true">'
+            f'<path d="M30 8 42 4Q50 12 58 4L70 8 74 10V94H26V10z" fill="{body}"/>{bars}'
+            f'<path d="M30 8 6 26 18 44 26 39V10zM70 8 94 26 82 44 74 39V10z" fill="{sleeves}"/>'
+            f'<path d="M42 4Q50 12 58 4" fill="none" stroke="{collar}" stroke-width="3.5"/>'
+            '<path d="M30 8 42 4Q50 12 58 4L70 8 94 26 82 44 74 39V94H26V39L18 44 6 26z" fill="none" stroke="#666"/></svg>')
+
+
+LEAGUE_FLAGS = {"La Liga": "Spain", "Premier League": "England", "Serie A": "Italy",
+                "Bundesliga": "Germany", "Ligue 1": "France", "MLS": "USA"}
+
+
 def describe(team: str, category: str, league: str = "") -> dict:
     team = canonical(team)
     d = {"name": team, "slug": slug(team), "flag": "", "colours": ("#262626", "#d6b94b"),
@@ -133,7 +162,8 @@ def describe(team: str, category: str, league: str = "") -> dict:
         d.update(group=group, subtitle=subtitle, flag=FLAGS.get(team, ""))
     else:
         known = CLUBS.get(team)
-        d.update(group=known[0] if known else (league or "Other"), subtitle=known[1] if known else (league or "Club"))
+        d.update(group=known[0] if known else (league or "Other"), subtitle=known[1] if known else (league or "Club"),
+                 kit=shirt(*SHIRTS.get(team, ("#444444", "#222222", "", "#d6b94b"))))
         if known:
             d["colours"] = known[2:]
     return d

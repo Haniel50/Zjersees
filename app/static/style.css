@@ -341,3 +341,13 @@ dialog{max-height:86svh;overflow:auto;background:#050505}dialog table{width:100%
 .badge-art.logo img{object-fit:contain;padding:12%;box-sizing:border-box}
 .full .carousel{min-height:clamp(300px,calc(100svh - 390px),500px)}
 .strip a,.groups a{text-decoration:none}
+/* shirts, flags, dropdowns */
+.badge-art.kit,.team.cur .badge-art.kit{background:none;border:0;border-radius:0;overflow:visible}
+.badge-art.kit svg{object-fit:contain}
+.team.cur .badge-art.kit svg,.team.cur .badge-art:not(.kit),.groups a[aria-current] .badge-art{animation:sway 2.4s ease-in-out infinite}
+@keyframes sway{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-6px) rotate(3deg)}}
+@media(prefers-reduced-motion:reduce){.team.cur .badge-art.kit svg,.team.cur .badge-art:not(.kit),.groups a[aria-current] .badge-art{animation:none}}
+.groups{padding-top:14px}.groups .badge-art svg{width:100%;height:100%}
+.finder{display:block;width:min(320px,calc(100% - 32px));margin:12px auto 0}
+input[hidden]{display:none!important}
+.admin header.top{flex-wrap:wrap;height:auto;justify-content:center}.admin header.top nav{flex-wrap:wrap;justify-content:center;row-gap:0;overflow:visible}

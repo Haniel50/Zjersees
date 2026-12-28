@@ -96,6 +96,7 @@ def panels_for(category, group_order, products, g, t):
         shown = [team for team in teams if team["group"] == name]
         at = next((n for n, team in enumerate(shown) if team["slug"] == t), 0)
         panels.append({"name": name, "teams": shown, "at": at, "logo": catalogue.league_key(name),
+                       "flag": catalogue.FLAGS.get(catalogue.LEAGUE_FLAGS.get(name, ""), ""),
                        "initials": "".join(w[0] for w in name.split())[:3].upper() if " " in name else name[:3].upper()})
     return {"panels": panels, "group": group}
 
