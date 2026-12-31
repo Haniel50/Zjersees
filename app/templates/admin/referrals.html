@@ -1,0 +1,16 @@
+{% extends "admin/base.html" %}{% block title %}Referrals{% endblock %}
+{% block content %}<h1>Referrals</h1>
+<form method="post" class="panel narrow"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Who will share it<input name="owner" maxlength="60" placeholder="e.g. Ada"></label>
+  <label>Discount<select name="offer" required>{% for k, v in OFFERS.items() %}<option value="{{ k }}" {% if k == 'percent:10' %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  <label>Each customer can use it<select name="once"><option value="once">Once</option><option value="many">Every time they order</option></select></label>
+  <label>Code (leave empty to make one)<input name="code" maxlength="20" autocapitalize="characters"></label>
+  <button class="btn block">Create code</button></form>
+{% for c in codes %}{% set p = paid.get(c.code, (0, 0, 0)) %}
+<article class="panel">
+  <div class="between"><strong>{{ c.code }}</strong><form method="post" action="/admin/referrals/{{ c.id }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="pill {{ 'paid' if c.active else 'wait' }}" title="Tap to change">{{ 'On' if c.active else 'Off' }}</button></form></div>
+  <p class="muted">{{ c.owner or 'No name' }} · {{ OFFERS.get(c.kind ~ ':' ~ c.value) }} · {{ 'once per customer' if c.once else 'every order' }}<br>
+  {{ used.get(c.code, 0) }} order(s), {{ p[0] }} paid · {{ p[1]|naira }} paid sales · {{ p[2]|naira }} discount given</p>
+  <label>Link to share<input readonly value="{{ base }}/r/{{ c.code }}" data-select></label>
+</article>
+{% else %}<p class="muted">No codes yet. Create the first one above.</p>{% endfor %}{% endblock %}

@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% from "_macros.html" import card, jersey, recent_list %}
 {% block content %}
+{% if referring %}<p class="announce">Referral discounts are on. Enter your friend's code at checkout.</p>{% endif %}
 <section class="hero">
   <div>
     <h1>#1 JERSEY<br><span>BRAND.</span></h1>

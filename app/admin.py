@@ -1,6 +1,7 @@
 import hmac
 import json
 import re
+import secrets
 import time
 from datetime import datetime, timedelta
 from urllib.parse import quote
@@ -9,9 +10,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import func
 
-from . import catalogue, korapay
+from . import catalogue, korapay, referrals
 from .config import settings
-from .db import (CATEGORIES, SIZES, STAGES, Batch, BatchItem, Order, OrderItem, Product, Review, Session, Write, Setting,
+from .db import (CATEGORIES, SIZES, STAGES, Batch, BatchItem, Order, OrderItem, Product, ReferralCode, Review, Session, Write, Setting,
                  backup, now, select)
 from .images import save_image
 from .security import check_csrf, client_ip, rate_limit
@@ -418,6 +419,57 @@ def download_backup(request: Request):
     path = backup("download")
     return FileResponse(path, filename=path.name, media_type="application/octet-stream",
                         headers={"Cache-Control": "no-store"})
+
+
+# ---------- referral codes ----------
+PERCENTS, AMOUNTS = (5, 10, 15, 20, 25, 30), (500, 1000, 1500, 2000, 2500, 3000, 5000)
+OFFERS = {**{f"percent:{n}": f"{n}% off jerseys" for n in PERCENTS},
+          **{f"amount:{n}": f"₦{n:,} off" for n in AMOUNTS}}
+
+
+@router.get("/referrals", dependencies=guard)
+def referral_page(request: Request):
+    live = [Order.referral_code != "", Order.cancelled.is_(False)]
+    with Session() as s:
+        codes = s.scalars(select(ReferralCode).order_by(ReferralCode.id.desc())).all()
+        paid = {code: (count, total, off) for code, count, total, off in s.execute(
+            select(Order.referral_code, func.count(Order.id), func.sum(Order.total), func.sum(Order.discount))
+            .where(*live, Order.payment_status == "paid").group_by(Order.referral_code))}
+        used = dict(s.execute(select(Order.referral_code, func.count(Order.id)).where(*live)
+                              .group_by(Order.referral_code)).all())
+    base = str(request.base_url).rstrip("/").replace("http://", "https://")
+    return render(request, "admin/referrals.html", codes=codes, paid=paid, used=used, OFFERS=OFFERS, base=base)
+
+
+@router.post("/referrals", dependencies=guard_post)
+async def create_referral(request: Request):
+    form = await request.form()
+    offer = str(form.get("offer", ""))
+    if offer not in OFFERS:
+        raise HTTPException(400, "Choose the discount.")
+    kind, value = offer.split(":")
+    owner = str(form.get("owner", "")).strip()[:60]
+    with Write.begin() as s:
+        code = referrals.clean(str(form.get("code", "")))
+        if not code:  # build one from the person's name
+            stem = referrals.clean(owner.split()[0] if owner else "ZEE")[:8] or "ZEE"
+            code = stem + "".join(secrets.choice("23456789") for _ in range(3))
+        if s.scalar(select(ReferralCode.id).where(ReferralCode.code == code)):
+            raise HTTPException(400, "That code already exists. Choose another.")
+        s.add(ReferralCode(code=code, owner=owner, kind=kind, value=int(value), once=form.get("once") != "many"))
+    request.session["flash"] = f"Code {code} is ready to share."
+    return redirect("/admin/referrals")
+
+
+@router.post("/referrals/{cid}", dependencies=guard_post)
+def toggle_referral(request: Request, cid: int):
+    with Write.begin() as s:
+        row = s.get(ReferralCode, cid)
+        if not row:
+            raise HTTPException(404, "Code not found.")
+        row.active = not row.active
+        request.session["flash"] = f"{row.code} is {'on' if row.active else 'off'}."
+    return redirect("/admin/referrals")
 
 
 # ---------- logos ----------

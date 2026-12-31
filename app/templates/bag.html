@@ -31,10 +31,13 @@
         {% for k, v in settings.payment_methods.items() %}<label class="option"><input type="radio" name="payment_method" value="{{ k }}" required {% if form.get('payment_method') == k or (loop.first and form.get('payment_method') not in settings.payment_methods) %}checked{% endif %}> {{ v }}</label>{% endfor %}
         {% if errors.get('payment_method') %}<p class="bad">⚠ {{ errors.payment_method }}</p>{% endif %}</fieldset>
       {% if 'online' in settings.payment_methods %}{{ field("email", "Email for your receipt", "email", "email") }}{% endif %}
+      <label>Referral code (optional)<span class="row code-row"><input name="referral_code" id="ref" value="{{ code }}" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="button" class="btn ghost small" id="ref-apply">Apply</button></span></label>
+      <p id="ref-note" role="status" class="{{ 'bad' if errors.get('referral_code') else 'ok' }}">{% if errors.get('referral_code') %}⚠ {{ errors.referral_code }}{% elif discount %}Code applied.{% endif %}</p>
       <ul class="lines">
         {% set now_fee = 0 if form.get('delivery_method') == 'collection' else settings.delivery_fee %}
+        <li id="off-line" {% if not discount %}hidden{% endif %}><span>Referral discount</span><span id="off">−{{ discount|naira }}</span></li>
         <li><span>Delivery</span><span id="fee">{{ now_fee|naira }}</span></li>
-        <li class="total"><span>Total</span><span id="total" data-base="{{ sums.subtotal + sums.custom }}">{{ (sums.subtotal + sums.custom + now_fee)|naira }}</span></li></ul>
+        <li class="total"><span>Total</span><span id="total" data-base="{{ sums.subtotal + sums.custom }}" data-off="{{ discount }}">{{ (sums.subtotal + sums.custom + now_fee - discount)|naira }}</span></li></ul>
       <button class="btn block gold">Place order</button>
       <p class="muted small">By ordering you accept our <a href="/policies" target="_blank">terms and privacy notice</a>.</p>
     </form>

@@ -41,6 +41,7 @@
 {% macro items_table(o) %}
 <ul class="lines">
 {% for i in o.items %}<li><span><strong>{{ i.product_name }}</strong><br><span class="muted">Size {{ i.size }} × {{ i.quantity }}{% if i.custom_name or i.custom_number %} · {{ i.custom_name }} {{ i.custom_number }}{% if i.custom_font %} · {{ font_name(i.custom_font) }} lettering{% endif %}{% endif %}</span></span><span>{{ i.line_total|naira }}</span></li>{% endfor %}
+{% if o.discount %}<li><span>Referral discount ({{ o.referral_code }})</span><span>−{{ o.discount|naira }}</span></li>{% endif %}
 {% if o.delivery_fee %}<li><span>Delivery</span><span>{{ o.delivery_fee|naira }}</span></li>{% endif %}
 <li class="total"><span>Total</span><span>{{ o.total|naira }}</span></li>
 </ul>

@@ -468,3 +468,32 @@ def test_every_league_is_listed():
     page = TestClient(app).get("/shop/clubs").text
     for league in ["La Liga", "Premier League", "Serie A", "Bundesliga", "Ligue 1"]:
         assert f"<span>{league}</span></a>" in page
+
+
+def test_referral_code_discounts_jerseys_once_per_customer():
+    security._hits.clear()
+    a, csrf = admin_client()
+    a.post("/admin/referrals", data={"csrf": csrf, "owner": "Ada", "offer": "percent:10", "once": "once", "code": "ada-10"})
+    assert "ADA10" in a.get("/admin/referrals").text
+    with Session() as s:
+        p = s.scalars(select(Product).where(Product.available.is_(True), Product.active.is_(True))).first()
+
+    def order(code):
+        c = TestClient(app)
+        t = token(c)
+        c.post("/bag/add", data={"csrf": t, "product_id": p.id, "size": p.size_list[0]})
+        assert c.get("/referral?code=ada10").json()["discount"] in (p.price // 10, 0)
+        return c.post("/checkout", data={"csrf": t, "name": "Ref Friend", "phone": "08055550000", "delivery_method": "collection",
+                                         "location": "Gate", "payment_method": "cash", "referral_code": code},
+                      follow_redirects=False)
+
+    assert order("WRONG").status_code == 422
+    assert order("Ada10").status_code == 303
+    with Session() as s:
+        o = s.scalars(select(Order).where(Order.phone == "08055550000")).one()
+        assert (o.referral_code, o.discount, o.total) == ("ADA10", p.price // 10, p.price - p.price // 10)
+    again = order("ada10")
+    assert again.status_code == 422 and "already used" in again.text
+    cid = re.search(r'action="/admin/referrals/(\d+)"', a.get("/admin/referrals").text).group(1)
+    a.post(f"/admin/referrals/{cid}", data={"csrf": csrf})
+    assert order("ada10").status_code == 422

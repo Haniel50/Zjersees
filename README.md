@@ -57,6 +57,11 @@ A restart can still show it briefly. Only a paid Render plan removes it for cert
 
 Admin → Logos takes league and club logos, many at once if the files are named after them. Upload only ones you may use.
 
+## Referral codes
+
+Admin → Referrals: choose a discount and create a code, then share the code or its link. The discount applies to
+jerseys only, not lettering or delivery. Each code shows its orders and paid sales; turn it off any time.
+
 ## Delivery halls
 
 Admin → Settings → Delivery halls and pickup points turns the checkout box into a dropdown.

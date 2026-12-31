@@ -197,6 +197,18 @@ class Setting(Base):
     value: Mapped[str]
 
 
+class ReferralCode(Base):
+    __tablename__ = "referral_codes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(unique=True, index=True)
+    owner: Mapped[str] = mapped_column(default="")  # who shares it
+    kind: Mapped[str] = mapped_column(default="percent")  # percent or amount (naira)
+    value: Mapped[int]
+    once: Mapped[bool] = mapped_column(default=True)  # one order per customer
+    active: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+
 class Order(Base):
     __tablename__ = "orders"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -217,6 +229,8 @@ class Order(Base):
     custom_total: Mapped[int]
     delivery_fee: Mapped[int]
     total: Mapped[int]
+    referral_code: Mapped[str] = mapped_column(default="")
+    discount: Mapped[int] = mapped_column(default=0)
     public_update: Mapped[str] = mapped_column(default="")
     internal_notes: Mapped[str] = mapped_column(default="")
     created_at: Mapped[datetime] = mapped_column(default=now)
@@ -256,7 +270,8 @@ class Payment(Base):
 
 
 NEW_COLUMNS = [("order_items", "batch_id", "INTEGER"), ("order_items", "product_id", "INTEGER"),
-               ("orders", "checkout_key", "VARCHAR"), ("order_items", "custom_font", "VARCHAR NOT NULL DEFAULT ''"), ("products", "kit", "VARCHAR NOT NULL DEFAULT 'Home'")]
+               ("orders", "checkout_key", "VARCHAR"), ("order_items", "custom_font", "VARCHAR NOT NULL DEFAULT ''"), ("orders", "referral_code", "VARCHAR NOT NULL DEFAULT ''"),
+               ("orders", "discount", "INTEGER NOT NULL DEFAULT 0"), ("products", "kit", "VARCHAR NOT NULL DEFAULT 'Home'")]
 
 
 def _missing_columns():

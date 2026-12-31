@@ -140,7 +140,7 @@ if (checkout) {
     const chosen = checkout.querySelector('[name=delivery_method]:checked');
     const fee = Number(chosen.dataset.fee);
     $('#fee').textContent = naira(fee);
-    $('#total').textContent = naira(Number($('#total').dataset.base) + fee);
+    $('#total').textContent = naira(Number($('#total').dataset.base) - Number($('#total').dataset.off || 0) + fee);
     if (email) {  // only online payment needs it
       const online = checkout.querySelector('[name=payment_method]:checked')?.value === 'online';
       email.hidden = !online;
@@ -251,3 +251,33 @@ const off = $('#discount');
 if (off) off.addEventListener('change', () => document.querySelectorAll('input[data-normal]').forEach((i) => {
   i.value = off.value === '' ? '' : Math.max(1, Number(i.dataset.normal) - Number(off.value));
 }));
+
+// referral code: show the saving straight away
+const ref = $('#ref');
+if (ref) {
+  const note = $('#ref-note');
+  const show = (off, text, good) => {
+    const total = $('#total');
+    total.dataset.off = off;
+    $('#off').textContent = '−' + naira(off);
+    $('#off-line').hidden = !off;
+    total.textContent = naira(Number(total.dataset.base) - off + Number(document.querySelector('[name=delivery_method]:checked')?.dataset.fee || 0));
+    note.textContent = text;
+    note.className = good ? 'ok' : 'bad';
+  };
+  const apply = async () => {
+    if (!ref.value.trim()) return show(0, '', true);
+    try {
+      const reply = await fetch('/referral?code=' + encodeURIComponent(ref.value));
+      const data = await reply.json();
+      show(data.discount || 0, data.ok ? 'Code applied.' : data.message || data.detail || 'Try again shortly.', data.ok);
+    } catch {
+      show(0, 'Could not check the code. It will be checked when you order.', false);
+    }
+  };
+  $('#ref-apply').addEventListener('click', apply);
+  ref.addEventListener('change', apply);
+  ref.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
+}
+
+document.querySelectorAll('[data-select]').forEach((i) => i.addEventListener('focus', () => i.select()));

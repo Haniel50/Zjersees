@@ -8,9 +8,9 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
-from . import catalogue, korapay
+from . import catalogue, korapay, referrals
 from .config import settings
-from .db import Batch, Order, OrderItem, Payment, Product, Review, Session, Write, select
+from .db import Batch, Order, OrderItem, Payment, Product, ReferralCode, Review, Session, Write, select
 from .images import save_image
 from .security import check_csrf, client_ip, rate_limit
 from .web import render
@@ -49,9 +49,11 @@ def home(request: Request):
         batches = open_batches(s)
         ordered = batch_counts(s, batches)
         reviews = s.scalars(select(Review).where(Review.status == "approved").order_by(Review.id.desc()).limit(3)).all()
+    with Session() as s:
+        referring = bool(s.scalar(select(func.count(ReferralCode.id)).where(ReferralCode.active.is_(True))))
     club = next((x.front for x in items if x.category == "club" and x.front), "")
     return render(request, "home.html", picks=[x for x in items if x.available][:8], batch=next(iter(batches), None),
-                  ordered=ordered, reviews=reviews, league_photo=club)
+                  ordered=ordered, reviews=reviews, referring=referring, league_photo=club)
 
 
 SECTIONS = {"countries": ("national", catalogue.CONTINENTS), "clubs": ("club", catalogue.LEAGUES)}
@@ -293,8 +295,12 @@ def bag_summary(request: Request):
 
 def bag_view(request, status=200, form=None, errors=None, checkout_key=None):
     lines, sums, dropped = bag_summary(request)
+    form = form if form is not None else request.session.get("me", {})
+    code = referrals.clean(form.get("referral_code") or request.session.get("ref", ""))
+    with Session() as s:
+        discount = referrals.check(s, code, sums["subtotal"])[1] if code else 0
     return render(request, "bag.html", status, lines=lines, sums=sums, dropped=dropped, errors=errors or {},
-                  form=form if form is not None else request.session.get("me", {}),
+                  form=form, code=code, discount=discount,
                   checkout_key=checkout_key or secrets.token_urlsafe(18))
 
 
@@ -317,6 +323,25 @@ async def bag_update(request: Request):
     return redirect("/bag")
 
 
+@router.get("/referral")
+def referral_preview(request: Request, code: str = ""):
+    """Shows the saving before the order is placed."""
+    rate_limit(f"referral:{client_ip(request)}", 40)
+    sums = bag_summary(request)[1]
+    with Session() as s:
+        row, discount, problem = referrals.check(s, code, sums["subtotal"])
+    if row:
+        request.session["ref"] = row.code
+    return {"ok": bool(row), "discount": discount, "message": problem}
+
+
+@router.get("/r/{code}")
+def referral_link(request: Request, code: str):
+    """A shared link fills the code in for the friend."""
+    request.session["ref"] = referrals.clean(code)
+    return redirect("/shop")
+
+
 @router.get("/checkout")
 def checkout():
     return redirect("/bag")
@@ -325,6 +350,7 @@ def checkout():
 def remember(request: Request, order: Order):
     """So a returning shopper doesn't type it all again (kept in their own signed cookie)."""
     request.session["bag"] = []
+    request.session.pop("ref", None)
     request.session["me"] = {k: getattr(order, k) for k in
                              ("name", "phone", "email", "delivery_method", "location", "payment_method")}
     mine = [m for m in request.session.get("orders", []) if m[0] != order.reference]
@@ -340,6 +366,7 @@ async def place_order(request: Request):
         return redirect("/bag")
     f = {k: str(raw.get(k, "")).strip()[:300] for k in
          ("name", "phone", "email", "delivery_method", "location", "instructions", "payment_method")}
+    code = referrals.clean(str(raw.get("referral_code", "")))
     errors = {}
     if len(f["name"]) < 3:
         errors["name"] = "Enter your full name."
@@ -356,8 +383,14 @@ async def place_order(request: Request):
         errors["delivery_method"] = "Choose delivery or collection."
     if not f["location"]:
         errors["location"] = "Enter your hall or collection point."
+    if code:
+        with Session() as s:  # a repeat of the same form is handled below, not refused as "used"
+            repeat = key and s.scalar(select(Order.id).where(Order.checkout_key == key, Order.phone == phone))
+            problem = "" if repeat else referrals.check(s, code, sums["subtotal"], phone)[2]
+        if problem:
+            errors["referral_code"] = problem
     if errors:
-        return bag_view(request, 422, f, errors, key)
+        return bag_view(request, 422, {**f, "referral_code": code}, errors, key)
 
     rate_limit(f"order:{client_ip(request)}", 200)
     fee = settings.delivery_fee if f["delivery_method"] == "delivery" else 0
@@ -366,12 +399,19 @@ async def place_order(request: Request):
         if twin:  # the same form arrived twice
             remember(request, twin)
             return redirect(f"/order/{twin.reference}?t={twin.token}")
+        discount = 0
+        if code:  # checked again under the write lock, so two orders can't both claim a one-time code
+            row, discount, problem = referrals.check(s, code, sums["subtotal"], phone)
+            code = row.code if row else ""
+            if problem:
+                raise HTTPException(409, problem)
         order = Order(
+            referral_code=code, discount=discount,
             checkout_key=key,
             reference="ZJ-" + "".join(secrets.choice("23456789ABCDEFGHJKMNPQRSTUVWXYZ") for _ in range(7)),
             token=secrets.token_urlsafe(16), **{**f, "phone": phone},
             subtotal=sums["subtotal"], custom_total=sums["custom"], delivery_fee=fee,
-            total=sums["subtotal"] + sums["custom"] + fee,
+            total=sums["subtotal"] + sums["custom"] + fee - discount,
             items=[OrderItem(product_name=order_line_name(l["product"]), size=l["size"],
                              custom_name=l["name"], custom_number=l["number"], custom_font=l.get("font", ""), quantity=l["qty"], product_id=l["id"],
                              unit_price=l["price"], custom_fee=l["fee"], batch_id=l.get("batch")) for l in lines])

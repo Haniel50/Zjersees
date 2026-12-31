@@ -6,7 +6,7 @@
 {% for o in orders %}
 <article class="panel order">
   <div class="between"><a href="/admin/orders/{{ o.id }}"><strong>{{ o.reference }}</strong> · {{ o.name }}</a><strong class="price">{{ o.total|naira }}</strong></div>
-  <p class="muted">{% for i in o.items %}{{ i.quantity }} × {{ i.product_name }}, {{ i.size }}{% if i.custom_name or i.custom_number %} ({{ i.custom_name }} {{ i.custom_number }}{% if i.custom_font %}, {{ font_name(i.custom_font) }} lettering{% endif %}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}<br>{{ o.location }} · {{ o.created_at|lagos }}</p>
+  <p class="muted">{% for i in o.items %}{{ i.quantity }} × {{ i.product_name }}, {{ i.size }}{% if i.custom_name or i.custom_number %} ({{ i.custom_name }} {{ i.custom_number }}{% if i.custom_font %}, {{ font_name(i.custom_font) }} lettering{% endif %}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}{% if o.referral_code %}<br>Code {{ o.referral_code }} (−{{ o.discount|naira }}){% endif %}<br>{{ o.location }} · {{ o.created_at|lagos }}</p>
   <div class="row">
     <span class="pill {{ 'paid' if o.payment_status == 'paid' else 'wait' }}">{{ 'Paid' if o.payment_status == 'paid' else {'online':'Korapay pending','transfer':'Transfer pending','cash':'Cash pending'}[o.payment_method] }}</span>
     <span class="pill">{{ 'Cancelled' if o.cancelled else STAGES[o.status] }}</span>
