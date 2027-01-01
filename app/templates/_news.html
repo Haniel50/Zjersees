@@ -1,0 +1,3 @@
+<ul class="news">
+  {% for x in list %}<li><a href="{{ x.link }}" target="_blank" rel="noopener nofollow">{{ x.title }}</a><span>{{ x.source }} · {{ x.at|ago }}</span></li>{% endfor %}
+</ul>

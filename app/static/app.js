@@ -281,3 +281,19 @@ if (ref) {
 }
 
 document.querySelectorAll('[data-select]').forEach((i) => i.addEventListener('focus', () => i.select()));
+
+// news: filter by club, and pick up new headlines while the page stays open
+const newsList = $('#news-list');
+if (newsList) {
+  const club = $('#news-club');
+  const filter = () => newsList.querySelectorAll('li').forEach((li) => { li.hidden = !!club?.value && !li.textContent.toLowerCase().includes(club.value.toLowerCase()); });
+  club?.addEventListener('change', filter);
+  setInterval(async () => {
+    if (document.hidden) return;
+    try {
+      const page = new DOMParser().parseFromString(await (await fetch('/news')).text(), 'text/html');
+      const fresh = page.querySelector('#news-list ul');
+      if (fresh) { newsList.replaceChildren(fresh); filter(); }
+    } catch { /* keep what is on screen */ }
+  }, 5 * 60 * 1000);
+}

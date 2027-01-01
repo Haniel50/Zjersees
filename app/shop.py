@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
-from . import catalogue, korapay, referrals
+from . import catalogue, korapay, news, referrals
 from .config import settings
 from .db import Batch, Order, OrderItem, Payment, Product, ReferralCode, Review, Session, Write, select
 from .images import save_image
@@ -53,7 +53,7 @@ def home(request: Request):
         referring = bool(s.scalar(select(func.count(ReferralCode.id)).where(ReferralCode.active.is_(True))))
     club = next((x.front for x in items if x.category == "club" and x.front), "")
     return render(request, "home.html", picks=[x for x in items if x.available][:8], batch=next(iter(batches), None),
-                  ordered=ordered, reviews=reviews, referring=referring, league_photo=club)
+                  ordered=ordered, reviews=reviews, referring=referring, news=news.headlines(4), league_photo=club)
 
 
 SECTIONS = {"countries": ("national", catalogue.CONTINENTS), "clubs": ("club", catalogue.LEAGUES)}
@@ -321,6 +321,14 @@ async def bag_update(request: Request):
             bag[int(index)]["qty"] = min(MAX_QTY, int(qty))
     request.session["bag"] = bag
     return redirect("/bag")
+
+
+@router.get("/news")
+def news_page(request: Request):
+    items = news.headlines()
+    titles = " ".join(x["title"] for x in items).lower()
+    clubs = sorted(c for c in catalogue.CLUBS if c.lower() in titles)
+    return render(request, "news.html", items=items, clubs=clubs, checked=news.checked_at, on=bool(news.chosen()))
 
 
 @router.get("/referral")

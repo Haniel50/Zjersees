@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import func
 
-from . import catalogue, korapay, referrals
+from . import catalogue, korapay, news, referrals
 from .config import settings
 from .db import (CATEGORIES, SIZES, STAGES, Batch, BatchItem, Order, OrderItem, Product, ReferralCode, Review, Session, Write, Setting,
                  backup, now, select)
@@ -546,6 +546,7 @@ async def save_settings(request: Request):
     values["size_chart"] = json.dumps(chart)
     values["policy"] = str(form.get("policy", "")).strip()[:4000]
     values["places"] = "\n".join(x.strip()[:80] for x in str(form.get("places", "")).splitlines() if x.strip())[:2000]
+    values["news_sources"] = ",".join(k for k in news.SOURCES if f"news_{k}" in form)
     for key in settings.PHOTOS:
         photo = form.get(key)
         if getattr(photo, "filename", ""):

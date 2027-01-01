@@ -497,3 +497,23 @@ def test_referral_code_discounts_jerseys_once_per_customer():
     cid = re.search(r'action="/admin/referrals/(\d+)"', a.get("/admin/referrals").text).group(1)
     a.post(f"/admin/referrals/{cid}", data={"csrf": csrf})
     assert order("ada10").status_code == 422
+
+
+def test_news_shows_headlines_and_links_only():
+    from app import news
+    feed = (b"<rss><channel><item><title>Arsenal win</title><link>https://example.com/a</link><description>BODY TEXT</description>"
+            b"<pubDate>Thu, 31 Dec 2026 17:00:00 GMT</pubDate></item><item><title>Bad link</title><link>javascript:alert(1)</link>"
+            b"<pubDate>Thu, 31 Dec 2026 17:00:00 GMT</pubDate></item></channel></rss>")
+    settings.news_sources = "bbc,sky,espn"
+    news._cache["bbc"] = news.parse("bbc", feed)
+    with pytest.raises(ValueError):
+        news.parse("bbc", b'<!DOCTYPE x [<!ENTITY a "b">]><rss/>')
+    c = TestClient(app)
+    page = c.get("/news").text
+    assert "Arsenal win" in page and "BODY TEXT" not in page and "Bad link" not in page
+    assert "Arsenal win" in c.get("/").text
+    a, csrf = admin_client()
+    a.post("/admin/settings", data={"csrf": csrf})
+    assert "Arsenal win" not in c.get("/news").text
+    a.post("/admin/settings", data={"csrf": csrf, "news_bbc": "on", "news_sky": "on", "news_espn": "on"})
+    news._cache.clear()

@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}Football news{% endblock %}
+{% block content %}
+<section class="news-page">
+  <h1>Football news</h1>
+  {% if clubs %}<label>Show news about<select id="news-club"><option value="">Everything</option>{% for c in clubs %}<option>{{ c }}</option>{% endfor %}</select></label>{% endif %}
+  <div id="news-list">
+    {% if items %}{% with list = items %}{% include "_news.html" %}{% endwith %}
+    {% elif on %}<p class="muted">Headlines are loading. Check again in a minute.</p>
+    {% else %}<p class="muted">No news right now.</p>{% endif %}
+  </div>
+  <p class="muted">Headlines link to the publisher's own site.</p>
+</section>
+{% endblock %}

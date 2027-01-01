@@ -39,4 +39,5 @@
   <div><h2>Football is more than a game.</h2><p class="muted">It's identity, history and belonging.</p></div>
   {% if reviews %}<div>{% for r in reviews %}<figure><p class="stars" role="img" aria-label="{{ r.rating }} out of 5">{{ '★' * r.rating }}{{ '☆' * (5 - r.rating) }}</p><blockquote>{{ r.text }}</blockquote><figcaption class="muted">{{ r.display_name }}</figcaption></figure>{% endfor %}</div>{% endif %}
 </section>
+{% if news %}<section class="news-page"><div class="between"><h2>Latest news</h2><a href="/news">All news →</a></div>{% with list = news %}{% include "_news.html" %}{% endwith %}</section>{% endif %}
 {% endblock %}

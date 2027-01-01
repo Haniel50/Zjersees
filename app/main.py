@@ -13,7 +13,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
-from . import admin, shop
+from . import admin, news, shop
 from .config import settings
 from .db import POSTGRES, Image, Session, backup, init_db
 from .web import render
@@ -48,7 +48,7 @@ async def stay_awake(url):
 
 @asynccontextmanager
 async def lifespan(app):
-    tasks = []
+    tasks = [asyncio.create_task(news.keep_fresh())]
     if not POSTGRES:  # on Postgres the host's disk is temporary, so copies kept there would be pointless
         tasks.append(asyncio.create_task(keep_backing_up()))
     if os.environ.get("RENDER_EXTERNAL_URL"):

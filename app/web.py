@@ -16,6 +16,7 @@ templates.env.filters["local_input"] = lambda d: (d + timedelta(hours=1)).strfti
 templates.env.filters["wa"] = lambda phone: "https://wa.me/234" + phone.lstrip("0")
 STATIC = Path(__file__).parent / "static"
 VERSION = str(int(max(f.stat().st_mtime for f in STATIC.rglob("*") if f.is_file())))  # new file, new address
+templates.env.filters["ago"] = lambda d: ago(d)
 templates.env.globals.update(settings=settings, STAGES=STAGES, CATEGORIES=CATEGORIES, VERSION=VERSION,
                              font_name=lambda key: FONTS.get(key, ("",))[0])
 
