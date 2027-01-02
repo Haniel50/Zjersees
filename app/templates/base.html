@@ -5,12 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>{% block title %}Football jerseys{% endblock %} · Zee's Stores</title>
-<meta name="description" content="Football jerseys for Covenant University. Pick your country or club.">
+<meta name="description" content="Quality jerseys at affordable prices.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Home of Zee's Stores">
+<meta property="og:title" content="HOME OF ZEE'S STORES">
+<meta property="og:description" content="QUALITY JERSEYS AT AFFORDABLE PRICES">
+<meta property="og:image" content="https://{{ request.url.netloc }}/static/img/crest.png">
+<meta property="og:url" content="https://{{ request.url.netloc }}/">
 <link rel="icon" href="/static/img/crest.png">
 <link rel="preload" href="/static/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/style.css?v={{ VERSION }}">
 </head>
 <body class="{% block body %}{% endblock %}">
+<div class="sky" aria-hidden="true"><i></i></div>
 <a class="skip" href="#main">Skip to content</a>
 <header class="nav">
   <a class="brand" href="/"><img src="/static/img/crest.png" alt="" width="34" height="34">ZEE'S STORES</a>

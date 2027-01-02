@@ -140,13 +140,24 @@ SHIRTS = {
 }
 
 
-def shirt(body: str, sleeves: str, stripes: str = "", collar: str = "#fff") -> str:
-    bars = "".join(f'<rect x="{x}" y="10" width="8" height="84" fill="{stripes}"/>' for x in (32, 46, 60)) if stripes else ""
+def shirt(body: str, sleeves: str, stripes: str = "", collar: str = "#fff", neck: str = "v") -> str:
+    """A short-sleeved football shirt. neck="" draws the back."""
+    torso = "M33 9C39 15 61 15 67 9L74 12V91Q50 96 26 91V12Z"
+    left = "M33 9 19 14 3 36 18 47 27 35 26 12Z"
+    right = "M67 9 81 14 97 36 82 47 73 35 74 12Z"
+    bars = "".join(f'<rect x="{x}" y="14" width="8" height="78" fill="{stripes}"/>' for x in (31, 46, 61)) if stripes else ""
+    front = f'<path d="M37 11 50 24 63 11" fill="none" stroke="{collar}" stroke-width="4" stroke-linejoin="round"/>' if neck else ""
     return ('<svg viewBox="0 0 100 100" aria-hidden="true">'
-            f'<path d="M30 8 42 4Q50 12 58 4L70 8 74 10V94H26V10z" fill="{body}"/>{bars}'
-            f'<path d="M30 8 6 26 18 44 26 39V10zM70 8 94 26 82 44 74 39V10z" fill="{sleeves}"/>'
-            f'<path d="M42 4Q50 12 58 4" fill="none" stroke="{collar}" stroke-width="3.5"/>'
-            '<path d="M30 8 42 4Q50 12 58 4L70 8 94 26 82 44 74 39V94H26V39L18 44 6 26z" fill="none" stroke="#666"/></svg>')
+            f'<path d="{torso}" fill="{body}"/>{bars}<path d="{left}" fill="{sleeves}"/><path d="{right}" fill="{sleeves}"/>'
+            '<path d="M26 35V91Q31 92 35 93V26ZM74 35V91Q69 92 65 93V26Z" fill="#000" opacity=".13"/>'
+            f'<path d="M5.5 33 20.500 44M94.500 33 79.500 44" stroke="{collar}" stroke-width="3"/>'
+            f'<path d="M33 9C39 15 61 15 67 9" fill="none" stroke="{collar}" stroke-width="3.500"/>{front}'
+            '<path d="M33 9 19 14 3 36 18 47 26 36V91Q50 96 74 91V36L82 47 97 36 81 14 67 9C61 15 39 15 33 9Z" '
+            'fill="none" stroke="#8a8a8a" stroke-width="1" stroke-linejoin="round"/></svg>')
+
+
+def back_of(team: str) -> str:
+    return shirt(*SHIRTS.get(team, ("#2b2b2b", "#1a1a1a", "", "#d6b94b")), neck="")
 
 
 LEAGUE_FLAGS = {"La Liga": "Spain", "Premier League": "England", "Serie A": "Italy",

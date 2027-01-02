@@ -2,6 +2,7 @@
 No article text or pictures are copied. Pages only ever read the cached list, so a slow feed never slows the store."""
 import asyncio
 import logging
+import re
 import xml.etree.ElementTree as ET
 from datetime import timezone
 from email.utils import parsedate_to_datetime
@@ -15,6 +16,21 @@ from .db import now
 SOURCES = {"bbc": ("BBC Sport", "https://feeds.bbci.co.uk/sport/football/rss.xml"),
            "sky": ("Sky Sports", "https://www.skysports.com/rss/11095"),
            "espn": ("ESPN", "https://www.espn.com/espn/rss/soccer/news")}
+TOPICS = (("Transfers", r"transfers?|signs?|signing|loan|bid|deal|window|contract"),
+          ("Champions League", r"champions league|europa|conference league|uefa"),
+          ("Premier League", r"premier league|arsenal|chelsea|liverpool|man city|manchester|man utd|man united|tottenham|spurs|newcastle|villa"),
+          ("Across Europe", r"la liga|serie a|bundesliga|ligue 1|real madrid|barcelona|bayern|dortmund|psg|juventus|milan|napoli|roma"))
+
+
+def topic(title: str) -> str:
+    return next((name for name, words in TOPICS if re.search(rf"\b({words})\b", title, re.I)), "More football")
+
+
+def grouped(items: list) -> list:
+    order = [name for name, _ in TOPICS] + ["More football"]
+    return [(name, [x for x in items if x["topic"] == name]) for name in order if any(x["topic"] == name for x in items)]
+
+
 EVERY = 10 * 60
 MAX_BYTES = 2_000_000
 _cache: dict[str, list] = {}
@@ -35,7 +51,7 @@ def parse(source: str, body: bytes) -> list:
             at = at.astimezone(timezone.utc).replace(tzinfo=None) if at.tzinfo else at
         except (TypeError, ValueError):
             continue
-        found.append({"title": title, "link": link, "source": SOURCES[source][0], "at": at})
+        found.append({"title": title, "link": link, "source": SOURCES[source][0], "at": at, "topic": topic(title)})
     return sorted(found, key=lambda x: x["at"], reverse=True)[:15]
 
 

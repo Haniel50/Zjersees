@@ -15,12 +15,13 @@
   <div class="pair"><label>Price (₦)<input name="price" inputmode="numeric" required value="{{ p.price if p else (last.price if last else '') }}" data-pick="{% for n in range(10000, 41000, 1000) %}{{ n }}|{{ n|naira }};{% endfor %}"></label><label>Season<input name="season" maxlength="20" value="{{ p.season if p else (last.season if last else '') }}" placeholder="26/27" data-pick="|No season;{% for y in range(27, 17, -1) %}{{ y - 1 }}/{{ y }};{% endfor %}{% for y in range(2018, 1989, -2) %}{{ y }};{% endfor %}"></label></div>
   <label>Front photo<input type="file" name="front" accept="image/jpeg,image/png,image/webp"></label>
   {% if p and p.front %}<img class="thumb" src="/uploads/{{ p.front }}" alt="Current front">{% endif %}
-  <label>Back photo (blank back works best for names and numbers)<input type="file" name="back" accept="image/jpeg,image/png,image/webp"></label>
+  <label>Back photo (customers see their name and number on this. Use a straight, plain back with no printing)<input type="file" name="back" accept="image/jpeg,image/png,image/webp"></label>
   {% if p and p.back %}<img class="thumb" src="/uploads/{{ p.back }}" alt="Current back">{% endif %}
   <details><summary>More options</summary>
     <label>Name shown in shop (leave empty to build it for you)<input name="name" maxlength="80" value="{{ p.name if p else '' }}"></label>
     <fieldset><legend>Sizes</legend><div class="sizes">{% for s in SIZES %}<label><input type="checkbox" name="sizes" value="{{ s }}" {% if not p or s in p.size_list %}checked{% endif %}><span>{{ s }}</span></label>{% endfor %}</div></fieldset>
     <label>Description<textarea name="description">{{ p.description if p else "" }}</textarea></label>
+    <label>Popular players (optional, one per line, e.g. SAKA 7)<textarea name="players" rows="4" maxlength="1000">{{ p.players if p else "" }}</textarea></label>
     <label>Corner label, e.g. New<input name="badge" maxlength="12" value="{{ p.badge if p else '' }}" data-pick="|None;New;Hot;Limited;Classic"></label>
     <label>Team badge image (only one you may use)<input type="file" name="team_badge" accept="image/jpeg,image/png,image/webp"></label>
     {% for flag, label in [('available','In stock'),('active','Visible in the shop'),('customisable','Allow name and number')] %}

@@ -123,7 +123,13 @@ class Product(Base):
     customisable: Mapped[bool] = mapped_column(default=True)
     images: Mapped[str] = mapped_column(default="")  # "front,back" filenames; front may stand alone
     kit: Mapped[str] = mapped_column(default="Home")
+    players: Mapped[str] = mapped_column(default="")  # one "NAME NUMBER" per line, typed by the admin
     created_at: Mapped[datetime] = mapped_column(default=now)
+
+    @property
+    def player_list(self):
+        pairs = (re.fullmatch(r"(.+?)\s+(\d{1,2})", line.strip()) for line in self.players.splitlines())
+        return [(m[1].upper()[:14], m[2]) for m in pairs if m]
 
     @property
     def image_list(self):
@@ -270,7 +276,7 @@ class Payment(Base):
 
 
 NEW_COLUMNS = [("order_items", "batch_id", "INTEGER"), ("order_items", "product_id", "INTEGER"),
-               ("orders", "checkout_key", "VARCHAR"), ("order_items", "custom_font", "VARCHAR NOT NULL DEFAULT ''"), ("orders", "referral_code", "VARCHAR NOT NULL DEFAULT ''"),
+               ("orders", "checkout_key", "VARCHAR"), ("order_items", "custom_font", "VARCHAR NOT NULL DEFAULT ''"), ("products", "players", "VARCHAR NOT NULL DEFAULT ''"), ("orders", "referral_code", "VARCHAR NOT NULL DEFAULT ''"),
                ("orders", "discount", "INTEGER NOT NULL DEFAULT 0"), ("products", "kit", "VARCHAR NOT NULL DEFAULT 'Home'")]
 
 

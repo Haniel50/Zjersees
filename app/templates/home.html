@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import card, jersey, recent_list %}
+{% extends "base.html" %}{% block title %}Home{% endblock %}{% from "_macros.html" import card, jersey, recent_list %}
 {% block content %}
 {% if referring %}<p class="announce">Referral discounts are on. Enter your friend's code at checkout.</p>{% endif %}
 <section class="hero">
@@ -39,5 +39,8 @@
   <div><h2>Football is more than a game.</h2><p class="muted">It's identity, history and belonging.</p></div>
   {% if reviews %}<div>{% for r in reviews %}<figure><p class="stars" role="img" aria-label="{{ r.rating }} out of 5">{{ '★' * r.rating }}{{ '☆' * (5 - r.rating) }}</p><blockquote>{{ r.text }}</blockquote><figcaption class="muted">{{ r.display_name }}</figcaption></figure>{% endfor %}</div>{% endif %}
 </section>
-{% if news %}<section class="news-page"><div class="between"><h2>Latest news</h2><a href="/news">All news →</a></div>{% with list = news %}{% include "_news.html" %}{% endwith %}</section>{% endif %}
+{% if news %}<section class="news-page"><div class="between"><h2>Latest news</h2><a href="/news">All news →</a></div>
+  <div class="slider" id="slider">{% for x in news %}<a class="slide" href="{{ x.link }}" target="_blank" rel="noopener nofollow"><em>{{ x.topic }}</em><strong>{{ x.title }}</strong><span>{{ x.source }} · {{ x.at|ago }}</span></a>{% endfor %}</div>
+  <div class="slide-nav"><button type="button" data-slide="-1" aria-label="Previous headline">‹</button><span id="slide-at">1 / {{ news|length }}</span><button type="button" data-slide="1" aria-label="Next headline">›</button></div>
+</section>{% endif %}
 {% endblock %}

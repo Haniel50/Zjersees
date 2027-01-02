@@ -57,6 +57,11 @@ A restart can still show it briefly. Only a paid Render plan removes it for cert
 
 Admin → Logos takes league and club logos, many at once if the files are named after them. Upload only ones you may use.
 
+## Names, numbers and sizes
+
+Type popular players on a jersey (one per line, e.g. SAKA 7) to offer a Player list. Find your size is a rough
+guide from height and weight; enter supplier measurements in Admin → Settings so customers can confirm it.
+
 ## News
 
 /news shows headlines from BBC Sport, Sky Sports and ESPN, refreshed every 10 minutes, each linking to the publisher.

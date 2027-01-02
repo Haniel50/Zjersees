@@ -138,6 +138,7 @@ async def save_product(request: Request, pid: int | None):
         p.name = text("name") or " ".join(x for x in (team, season, kit, "Jersey") if x)
         p.team, p.season, p.kit, p.category, p.league = team, season, kit, category, league
         p.badge, p.description = text("badge", 12), text("description", 1500)
+        p.players = text("players", 1000)
         p.price, p.sizes = int(price), ",".join(sizes)
         for flag in ("available", "active", "customisable"):
             setattr(p, flag, flag in form)

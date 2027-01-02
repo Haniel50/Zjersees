@@ -6,8 +6,7 @@
   <div class="split product">
     <div class="stage">
       <div class="view front">{% if p.front %}<img src="/uploads/{{ p.front }}" alt="{{ p.name }}, front">{% else %}{{ jersey() }}{% endif %}</div>
-      <div class="view back" hidden>{% if p.back %}<img src="/uploads/{{ p.back }}" alt="{{ p.name }}, back">{% else %}{{ jersey("") }}{% endif %}
-        <svg class="print font-classic" viewBox="0 0 200 250" aria-hidden="true"><text id="pv-name" x="100" y="86"></text><text id="pv-num" x="100" y="150"></text></svg></div>
+      <div class="view back" hidden>{% if p.back %}<img src="/uploads/{{ p.back }}" alt="{{ p.name }}, back">{% else %}{{ jersey("") }}{% endif %}</div>
       <div class="switches">
         <div class="seg" role="group" aria-label="View"><button type="button" data-view="front" aria-pressed="true">Front</button><button type="button" data-view="back" aria-pressed="false">Back</button></div>
         {% if kits|length > 1 and not batch %}<nav class="seg" aria-label="Kit">{% for k in kits %}<a href="/product/{{ k.id }}" {% if k.id == p.id %}aria-current="page"{% endif %}>{{ k.kit }}</a>{% endfor %}</nav>{% endif %}
@@ -21,11 +20,18 @@
       <p class="meta">{% if count %}<a href="#reviews"><span class="stars">{{ '★' * rating }}{{ '☆' * (5 - rating) }}</span> ({{ count }} review{{ 's' if count != 1 }})</a> • {% endif %}<span class="{{ 'ok' if p.available else 'bad' }}">{{ 'In stock' if p.available else 'Sold out' }}</span></p>
       {% if p.description %}<p class="muted">{{ p.description }}</p>{% endif %}
       <fieldset><legend>Select size</legend><div class="sizes">{% for s in p.size_list %}<label><input type="radio" name="size" value="{{ s }}" required {% if p.size_list|length == 1 %}checked{% endif %}><span>{{ s }}</span></label>{% endfor %}</div>
-        <button type="button" class="link" data-open="guide">Size guide</button></fieldset>
+        <button type="button" class="link" data-open="guide">Find your size · Size guide</button></fieldset>
       {% if p.customisable %}<div class="custom">
         <label class="switch"><strong>Name and number</strong><span>{% if settings.custom_fee %}<b class="price">+{{ settings.custom_fee|naira }}</b>{% endif %}<input type="checkbox" id="custom-on" role="switch"><i></i></span></label>
-        <div class="pair" id="custom-fields"><label>Player name<input name="custom_name" maxlength="14" autocomplete="off" autocapitalize="characters"></label><label>Squad number<input name="custom_number" inputmode="numeric" pattern="\d{1,2}" maxlength="2"></label></div>
-        <fieldset id="fonts"><legend>Lettering</legend><div class="fonts">{% for key, f in FONTS.items() %}<label><input type="radio" name="custom_font" value="{{ key }}" {% if loop.first %}checked{% endif %}><span class="font-{{ key }}"><b>AB 10</b><small>{{ f[0] }}</small></span></label>{% endfor %}</div></fieldset>
+        <div id="custom-panel">
+          <div class="shirt-preview{% if p.back %} has-photo{% endif %}">{% if p.back %}<img src="/uploads/{{ p.back }}" alt="">{% else %}{{ blank|safe }}{% endif %}
+            <svg class="print font-classic" viewBox="0 0 100 100" aria-hidden="true"><text id="pv-name" x="50" y="36"></text><text id="pv-num" x="50" y="67"></text></svg></div>
+          <label>Choose lettering style<select name="custom_font" id="font">{% for key, f in FONTS.items() %}<option value="{{ key }}">{{ f[0] }} print</option>{% endfor %}</select></label>
+          {% if p.player_list %}<div class="seg wide" role="group" aria-label="Name from"><button type="button" data-mode-name="player" aria-pressed="false">Player</button><button type="button" data-mode-name="custom" aria-pressed="true">Custom</button></div>
+          <label id="player-pick" hidden>Player<select id="player"><option value="">Choose a player…</option>{% for name, number in p.player_list %}<option value="{{ name }}|{{ number }}">{{ name }} - {{ number }}</option>{% endfor %}</select></label>{% endif %}
+          <div class="pair" id="custom-fields"><label>Player name<input name="custom_name" maxlength="14" autocomplete="off" autocapitalize="characters"></label><label>Squad number<input name="custom_number" inputmode="numeric" pattern="\d{1,2}" maxlength="2"></label></div>
+          <button type="button" class="link" id="clear-print">Clear all</button>
+        </div>
       </div>{% endif %}
       <button class="btn block gold" {% if not p.available %}disabled{% endif %}>{% if p.available %}<span>Add to bag — <span id="add-total">{{ price|naira }}</span></span>{% else %}Sold out{% endif %}</button>
       <p id="added" role="status"></p>
@@ -37,6 +43,12 @@
 </section>
 <dialog id="guide">
   <div class="between"><h2>Size guide</h2><form method="dialog"><button class="close" aria-label="Close">×</button></form></div>
+  <div class="finder-box" data-sizes="{{ p.size_list|join(',') }}"><h3>Find your size</h3>
+    <div class="pair"><label>Height<select id="fs-height"><option value="">Choose…</option>{% for v, l in [(160, 'Under 165 cm'), (170, '165–175 cm'), (180, '175–185 cm'), (190, 'Over 185 cm')] %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
+    <label>Weight<select id="fs-weight"><option value="">Choose…</option>{% for v, l in [(0, 'Under 55 kg'), (1, '55–64 kg'), (2, '65–74 kg'), (3, '75–84 kg'), (4, '85–94 kg'), (5, '95 kg or more')] %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label></div>
+    <label>How you like it<select id="fs-fit"><option value="-1">Fitted</option><option value="0" selected>Regular</option><option value="1">Loose</option></select></label>
+    <p id="fs-result" role="status"></p><button type="button" class="btn ghost small" id="fs-use" hidden>Use this size</button>
+    <p class="muted">An estimate. Check it against the measurements below.</p></div>
   <div class="seg" role="group" aria-label="Units"><button type="button" data-unit="cm" aria-pressed="true">CM</button><button type="button" data-unit="in" aria-pressed="false">Inch</button></div>
   <table><thead><tr><th>Size</th><th>Chest</th><th>Waist</th><th>Length</th></tr></thead><tbody>
   {% for size in p.size_list %}{% set m = settings.size_chart.get(size, {}) %}<tr><th>{{ size }}</th>{% for key in ['chest', 'waist', 'length'] %}<td data-cm="{{ m.get(key, '') }}">{{ m.get(key) or '–' }}</td>{% endfor %}</tr>{% endfor %}

@@ -16,23 +16,33 @@ if (add) {
   const update = () => {
     let fee = 0;
     if (on) {
-      $('#custom-fields').hidden = $('#fonts').hidden = !on.checked;
+      $('#custom-panel').hidden = !on.checked;
       add.custom_name.disabled = add.custom_number.disabled = !on.checked;  // off means not sent
       const name = on.checked ? add.custom_name.value.trim().toUpperCase() : '';
       const number = on.checked ? add.custom_number.value.replace(/\D/g, '') : '';
       $('#pv-name').textContent = name;
+      if (name.length > 8) $('#pv-name').setAttribute('textLength', '46'); else $('#pv-name').removeAttribute('textLength');
+      $('#pv-name').setAttribute('lengthAdjust', 'spacingAndGlyphs');
       $('#pv-num').textContent = number;
       if (name || number) fee = Number(add.dataset.fee);
     }
     if ($('#add-total')) $('#add-total').textContent = naira(Number(add.dataset.price) + fee);
   };
-  if (on) on.addEventListener('change', () => { update(); show(on.checked ? 'back' : 'front'); });
+  if (on) on.addEventListener('change', update);
   add.addEventListener('change', (e) => {
-    if (e.target.name !== 'custom_font') return;
-    document.querySelector('.print').setAttribute('class', 'print font-' + e.target.value);
-    show('back');
+    if (e.target.name === 'custom_font') $('.print').setAttribute('class', 'print font-' + e.target.value);
   });
-  add.addEventListener('input', (e) => { update(); if (e.target.name && e.target.name.startsWith('custom_')) show('back'); });
+  add.addEventListener('input', update);
+  const fill = (name, number) => { add.custom_name.value = name; add.custom_number.value = number; update(); };
+  $('#player')?.addEventListener('change', (e) => fill(...(e.target.value || '|').split('|')));
+  $('#clear-print')?.addEventListener('click', () => { if ($('#player')) $('#player').value = ''; fill('', ''); });
+  document.querySelectorAll('[data-mode-name]').forEach((b) => b.addEventListener('click', () => {
+    const player = b.dataset.modeName === 'player';
+    document.querySelectorAll('[data-mode-name]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+    $('#player-pick').hidden = !player;
+    $('#custom-fields').hidden = player;
+    if (!player) add.custom_name.focus();
+  }));
   const last = store('size');  // remember the shopper's size on their own phone
   const same = [...add.querySelectorAll('[name=size]')].find((r) => r.value === last);
   if (same) same.checked = true;
@@ -286,14 +296,53 @@ document.querySelectorAll('[data-select]').forEach((i) => i.addEventListener('fo
 const newsList = $('#news-list');
 if (newsList) {
   const club = $('#news-club');
-  const filter = () => newsList.querySelectorAll('li').forEach((li) => { li.hidden = !!club?.value && !li.textContent.toLowerCase().includes(club.value.toLowerCase()); });
+  const filter = () => { newsList.querySelectorAll('li').forEach((li) => { li.hidden = !!club?.value && !li.textContent.toLowerCase().includes(club.value.toLowerCase()); }); newsList.querySelectorAll('.topic').forEach((t) => { t.hidden = !t.querySelector('li:not([hidden])'); }); }
   club?.addEventListener('change', filter);
   setInterval(async () => {
     if (document.hidden) return;
     try {
       const page = new DOMParser().parseFromString(await (await fetch('/news')).text(), 'text/html');
-      const fresh = page.querySelector('#news-list ul');
-      if (fresh) { newsList.replaceChildren(fresh); filter(); }
+      const fresh = page.querySelector('#news-list');
+      if (fresh?.querySelector('li')) { newsList.replaceChildren(...fresh.children); filter(); }
     } catch { /* keep what is on screen */ }
   }, 5 * 60 * 1000);
+}
+
+// find your size: a rough guide from height, weight and preferred fit
+const finder = $('.finder-box');
+if (finder) {
+  const order = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+  const stocked = finder.dataset.sizes.split(',');
+  let pick = '';
+  finder.addEventListener('change', () => {
+    const height = Number($('#fs-height').value);
+    const weight = $('#fs-weight').value;
+    if (!height || weight === '') return;
+    let at = Number(weight) + (height >= 190 ? 1 : 0) + Number($('#fs-fit').value);
+    at = Math.min(order.length - 1, Math.max(0, at));
+    pick = order[at];
+    const ok = stocked.includes(pick);
+    $('#fs-result').textContent = ok ? `We suggest size ${pick}.` : `We'd suggest ${pick}, which this jersey doesn't come in.`;
+    $('#fs-use').hidden = !ok;
+  });
+  $('#fs-use').addEventListener('click', () => {
+    const radio = [...document.querySelectorAll('[name=size]')].find((r) => r.value === pick);
+    if (radio) radio.checked = true;
+    $('#guide').close();
+  });
+}
+
+// home page headlines, one at a time
+const slider = $('#slider');
+if (slider) {
+  const count = slider.children.length;
+  const at = () => Math.round(slider.scrollLeft / slider.clientWidth);
+  const go = (i) => slider.scrollTo({ left: ((i + count) % count) * slider.clientWidth, behavior: 'smooth' });
+  document.querySelectorAll('[data-slide]').forEach((b) => b.addEventListener('click', () => go(at() + Number(b.dataset.slide))));
+  slider.addEventListener('scroll', () => { $('#slide-at').textContent = `${at() + 1} / ${count}`; }, { passive: true });
+  let held = 0;
+  ['pointerdown', 'touchstart', 'focusin', 'wheel'].forEach((k) => slider.parentElement.addEventListener(k, () => { held = Date.now(); }, { passive: true }));
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    setInterval(() => { if (!document.hidden && Date.now() - held > 12000) go(at() + 1); }, 5000);
+  }
 }

@@ -53,7 +53,7 @@ def home(request: Request):
         referring = bool(s.scalar(select(func.count(ReferralCode.id)).where(ReferralCode.active.is_(True))))
     club = next((x.front for x in items if x.category == "club" and x.front), "")
     return render(request, "home.html", picks=[x for x in items if x.available][:8], batch=next(iter(batches), None),
-                  ordered=ordered, reviews=reviews, referring=referring, news=news.headlines(4), league_photo=club)
+                  ordered=ordered, reviews=reviews, referring=referring, news=news.headlines(8), league_photo=club)
 
 
 SECTIONS = {"countries": ("national", catalogue.CONTINENTS), "clubs": ("club", catalogue.LEAGUES)}
@@ -226,7 +226,7 @@ def product(request: Request, pid: int):
     back = f"/shop/{'countries' if p.category == 'national' else 'clubs'}?g={quote(team['group'])}&t={team['slug']}"
     rating = round(sum(r.rating for r in reviews) / len(reviews)) if reviews else 0
     return render(request, "product.html", p=p, batch=batch, price=price, team=team, back=back,
-                  kits=sorted(kits.values(), key=kit_order), FONTS=catalogue.FONTS, reviews=reviews[:6], count=len(reviews), rating=rating)
+                  kits=sorted(kits.values(), key=kit_order), FONTS=catalogue.FONTS, blank=catalogue.back_of(catalogue.canonical(p.team)), reviews=reviews[:6], count=len(reviews), rating=rating)
 
 
 @router.post("/bag/add", dependencies=[Depends(check_csrf)])
@@ -328,7 +328,7 @@ def news_page(request: Request):
     items = news.headlines()
     titles = " ".join(x["title"] for x in items).lower()
     clubs = sorted(c for c in catalogue.CLUBS if c.lower() in titles)
-    return render(request, "news.html", items=items, clubs=clubs, checked=news.checked_at, on=bool(news.chosen()))
+    return render(request, "news.html", items=items, groups=news.grouped(items), clubs=clubs, checked=news.checked_at, on=bool(news.chosen()))
 
 
 @router.get("/referral")
